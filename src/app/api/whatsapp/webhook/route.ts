@@ -32,6 +32,13 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
+import {
+  adTagNames,
+  parseAdReferral,
+  referralWebhookPayload,
+  type AdReferral,
+} from '@/lib/whatsapp/ad-referral'
+import { addContactTags } from '@/lib/api/v1/contacts'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -98,6 +105,12 @@ interface WhatsAppMessage {
   button?: { text?: string; payload?: string }
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
+  /**
+   * Set on the first message of a chat opened from a Click-to-WhatsApp
+   * ad (or a post's "Send message" button). Reported only once — see
+   * `@/lib/whatsapp/ad-referral`.
+   */
+  referral?: Record<string, unknown>
   /**
    * Why Meta could not hand this message over. Set on a `type:
    * 'unsupported'` delivery — a view-once photo, a poll, a disappearing
@@ -808,6 +821,17 @@ async function processMessage(
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
+  // Click-to-WhatsApp ad attribution. Done after the idempotent insert
+  // (so a replay never double-records) and BEFORE flows / automations,
+  // so a `tag_added` automation on the ad tag sees it on this message.
+  const adReferral = await recordAdReferral(
+    message,
+    accountId,
+    configOwnerUserId,
+    contactRecord.id,
+    conversation.id
+  )
+
   // ============================================================
   // Flow runner dispatch.
   //
@@ -957,7 +981,56 @@ async function processMessage(
     whatsapp_message_id: message.id,
     content_type: contentType,
     text: contentText,
+    ...(adReferral ? { referral: referralWebhookPayload(adReferral) } : {}),
   })
+}
+
+/**
+ * Store the ad `referral` of an inbound message and tag the contact.
+ * Best-effort: attribution must never block or fail message intake, so
+ * every error is logged and swallowed. Returns the parsed referral (even
+ * if storing it failed) so the outbound webhook can still carry it.
+ */
+async function recordAdReferral(
+  message: WhatsAppMessage,
+  accountId: string,
+  configOwnerUserId: string,
+  contactId: string,
+  conversationId: string
+): Promise<AdReferral | null> {
+  const referral = parseAdReferral(message.referral)
+  if (!referral) return null
+
+  const db = supabaseAdmin()
+  try {
+    const { error } = await db.from('ad_referrals').upsert(
+      {
+        account_id: accountId,
+        contact_id: contactId,
+        conversation_id: conversationId,
+        whatsapp_message_id: message.id,
+        ...referral,
+      },
+      { onConflict: 'account_id,whatsapp_message_id', ignoreDuplicates: true }
+    )
+    if (error) console.error('[webhook] failed to store ad referral:', error)
+  } catch (error) {
+    console.error('[webhook] failed to store ad referral:', error)
+  }
+
+  try {
+    await addContactTags(
+      db,
+      accountId,
+      configOwnerUserId,
+      contactId,
+      adTagNames(referral)
+    )
+  } catch (error) {
+    console.error('[webhook] failed to tag ad-sourced contact:', error)
+  }
+
+  return referral
 }
 
 async function parseMessageContent(

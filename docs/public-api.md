@@ -351,6 +351,9 @@ delivery uuid you can dedupe on, and `data` varies by `event`:
 ```jsonc
 // message.received
 { "conversation_id": "…", "contact_id": "…", "whatsapp_message_id": "wamid.…", "content_type": "text", "text": "Hi 👋" }
+// message.received from a Click-to-WhatsApp ad also carries `referral`
+// (only on the first message of the click; absent otherwise)
+{ "…": "…", "referral": { "source_type": "ad", "source_id": "1202…", "source_url": "https://fb.me/…", "headline": "…", "ctwa_clid": "ARAk…" } }
 // conversation.created
 { "conversation_id": "…", "contact_id": "…" }
 // message.status_updated

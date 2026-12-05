@@ -9,6 +9,22 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+## [Unreleased] — Salud Digna fork
+
+> **Migration required:** apply `supabase/migrations/061_ad_referrals.sql`
+> (adds the `ad_referrals` table and re-declares `redeem_invitation` so it
+> also checks that table).
+
+### Added
+
+- **Click-to-WhatsApp ad attribution.** When a chat is opened from a
+  Facebook / Instagram ad, the `referral` Meta sends on the first message
+  (ad id, headline, URL, `ctwa_clid`) is stored in `ad_referrals`, the
+  contact is tagged `Meta Ads` plus `Anuncio: <headline>`, and the
+  `message.received` outbound webhook carries a `referral` object. The ad
+  tags fire `tag_added` automations, so a per-campaign welcome flow needs
+  no code.
+
 ## [0.8.1] — 2026-07-10
 
 Fixes inbound chats fragmenting into multiple threads for the same
