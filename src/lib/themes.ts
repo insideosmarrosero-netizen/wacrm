@@ -14,6 +14,7 @@
  */
 
 export const THEME_IDS = [
+  "saluddigna",
   "violet",
   "emerald",
   "cobalt",
@@ -23,7 +24,7 @@ export const THEME_IDS = [
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
-export const DEFAULT_THEME: ThemeId = "violet";
+export const DEFAULT_THEME: ThemeId = "saluddigna";
 
 export const STORAGE_KEY = "wacrm.theme";
 
@@ -43,7 +44,8 @@ export const MODES = ["light", "dark"] as const;
 
 export type Mode = (typeof MODES)[number];
 
-export const DEFAULT_MODE: Mode = "dark";
+// Salud Digna fork: light mode by default, like Salud Digna OS.
+export const DEFAULT_MODE: Mode = "light";
 
 export const MODE_STORAGE_KEY = "wacrm.mode";
 
@@ -67,6 +69,12 @@ export interface ThemeMeta {
 }
 
 export const THEMES: ReadonlyArray<ThemeMeta> = [
+  {
+    id: "saluddigna",
+    name: "Salud Digna",
+    tagline: "Verde de marca de Salud Digna, igual que Salud Digna OS.",
+    swatch: "#1f7a35",
+  },
   {
     id: "violet",
     name: "Violet",

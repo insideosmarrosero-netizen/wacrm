@@ -125,39 +125,58 @@ html[data-mode="dark"] {
 }
 
 html[data-mode="light"] {
-  --background: oklch(0.99 0.002 260);
-  --foreground: oklch(0.21 0.01 260);
-  --card: oklch(1 0 0);
-  --card-2: oklch(0.985 0.002 260);
-  --card-foreground: oklch(0.21 0.01 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.01 260);
-  --secondary: oklch(0.967 0.003 260);
-  --secondary-foreground: oklch(0.25 0.01 260);
-  --muted: oklch(0.967 0.003 260);
-  --muted-foreground: oklch(0.52 0.015 260);
-  --accent: oklch(0.96 0.004 260);
-  --accent-foreground: oklch(0.25 0.01 260);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0.004 260);
-  --input: oklch(0.922 0.004 260);
-  --chart-2: oklch(0.6 0.1 260);
-  --chart-3: oklch(0.7 0.06 260);
-  --chart-4: oklch(0.8 0.04 260);
-  --chart-5: oklch(0.87 0.03 260);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0.002 260);
-  --sidebar-foreground: oklch(0.21 0.01 260);
-  --sidebar-accent: oklch(0.96 0.004 260);
-  --sidebar-accent-foreground: oklch(0.25 0.01 260);
-  --sidebar-border: oklch(0.922 0.004 260);
-  --status-good: #0b7f0b;
-  --status-warning: #946100;
-  --status-serious: #c2532a;
-  --status-critical: #c43232;
+  /* Neutros Salud Digna OS (estilo Apple): fondo gris claro, tarjetas
+   * blancas, líneas finas. Mismos valores que packages/ui/src/tokens.ts
+   * del repo salud-digna-os. */
+  --background: #f5f5f7;
+  --foreground: #1d1d1f;
+  --card: #ffffff;
+  --card-2: #fafafb;
+  --card-foreground: #1d1d1f;
+  --popover: #ffffff;
+  --popover-foreground: #1d1d1f;
+  --secondary: #eeeef0;
+  --secondary-foreground: #3a3a3c;
+  --muted: #eeeef0;
+  --muted-foreground: #6e6e73;
+  --accent: #f3fbef;
+  --accent-foreground: #165c27;
+  --destructive: #b3261e;
+  --border: #e5e5ea;
+  --input: #e5e5ea;
+  --chart-2: #f5821f;
+  --chart-3: #7ed957;
+  --chart-4: #6e6e73;
+  --chart-5: #c7c7cc;
+  --radius: 0.75rem;
+  --sidebar: rgba(255, 255, 255, 0.72);
+  --sidebar-foreground: #1d1d1f;
+  --sidebar-accent: #e8f7e1;
+  --sidebar-accent-foreground: #165c27;
+  --sidebar-border: #e5e5ea;
+  --status-good: #1f7a35;
+  --status-warning: #8a3f07;
+  --status-serious: #d96c10;
+  --status-critical: #b3261e;
 }
 
 /* ---- ACCENT: primary color ---- */
+
+/* Salud Digna: verde de acción #1F7A35 (texto blanco legible), verde
+ * del logo #7ED957 para fondos suaves, naranja #F5821F de apoyo. */
+html[data-theme="saluddigna"] {
+  --primary: #1f7a35;
+  --primary-foreground: #ffffff;
+  --primary-hover: #165c27;
+  --primary-soft: rgb(126 217 87 / 0.18);
+  --primary-soft-2: rgb(126 217 87 / 0.3);
+  --ring: #1f7a35;
+  --chart-1: #1f7a35;
+  --chart-2: #f5821f;
+  --sidebar-primary: #1f7a35;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #1f7a35;
+}
 
 :root,
 html[data-theme="violet"] {
