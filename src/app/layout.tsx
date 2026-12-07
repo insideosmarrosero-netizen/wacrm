@@ -5,6 +5,7 @@ import { Inter } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
+import { BRAND } from "@/lib/brand";
 import { ThemedToaster } from "@/components/themed-toaster";
 import {
   DEFAULT_MODE,
@@ -30,8 +31,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const metadata: Metadata = {
   title: {
-    default: "Salud Digna",
-    template: "%s — Salud Digna",
+    default: BRAND.name,
+    template: `%s — ${BRAND.name}`,
   },
   robots: {
     index: false,

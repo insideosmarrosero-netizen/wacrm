@@ -1,3 +1,5 @@
+import { BRAND } from "@/lib/brand";
+
 /**
  * Single source of truth for the color-theme catalog.
  *
@@ -15,6 +17,7 @@
 
 export const THEME_IDS = [
   "saluddigna",
+  "ebia",
   "violet",
   "emerald",
   "cobalt",
@@ -24,7 +27,8 @@ export const THEME_IDS = [
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
-export const DEFAULT_THEME: ThemeId = "saluddigna";
+// Follows the active brand (NEXT_PUBLIC_BRAND, see src/lib/brand.ts).
+export const DEFAULT_THEME: ThemeId = BRAND.themeId;
 
 export const STORAGE_KEY = "wacrm.theme";
 
@@ -44,7 +48,7 @@ export const MODES = ["light", "dark"] as const;
 
 export type Mode = (typeof MODES)[number];
 
-// Salud Digna fork: light mode by default, like Salud Digna OS.
+// Branded forks: light mode by default, like Salud Digna OS.
 export const DEFAULT_MODE: Mode = "light";
 
 export const MODE_STORAGE_KEY = "wacrm.mode";
@@ -68,12 +72,18 @@ export interface ThemeMeta {
   swatch: string;
 }
 
-export const THEMES: ReadonlyArray<ThemeMeta> = [
+const ALL_THEMES: ReadonlyArray<ThemeMeta> = [
   {
     id: "saluddigna",
     name: "Salud Digna",
     tagline: "Verde de marca de Salud Digna, igual que Salud Digna OS.",
     swatch: "#1f7a35",
+  },
+  {
+    id: "ebia",
+    name: "EBIA",
+    tagline: "Púrpura de marca de EBIA sobre blanco y gris espacial.",
+    swatch: "#6b3fa0",
   },
   {
     id: "violet",
@@ -106,6 +116,14 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
     swatch: "oklch(0.645 0.22 16)",
   },
 ];
+
+// Brand accents (one per brand preset) are only offered on their own
+// brand's deploy; the generic accents stay available everywhere.
+const BRAND_THEME_IDS: ReadonlyArray<ThemeId> = ["saluddigna", "ebia"];
+
+export const THEMES: ReadonlyArray<ThemeMeta> = ALL_THEMES.filter(
+  (theme) => !BRAND_THEME_IDS.includes(theme.id) || theme.id === BRAND.themeId,
+);
 
 export function isThemeId(value: unknown): value is ThemeId {
   return (

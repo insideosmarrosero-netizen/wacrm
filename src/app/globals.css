@@ -178,6 +178,21 @@ html[data-theme="saluddigna"] {
   --sidebar-ring: #1f7a35;
 }
 
+/* EBIA: púrpura de marca sobre blanco y gris espacial. */
+html[data-theme="ebia"] {
+  --primary: #6b3fa0;
+  --primary-foreground: #ffffff;
+  --primary-hover: #56317f;
+  --primary-soft: rgb(107 63 160 / 0.12);
+  --primary-soft-2: rgb(107 63 160 / 0.22);
+  --ring: #6b3fa0;
+  --chart-1: #6b3fa0;
+  --chart-2: #8e8e93;
+  --sidebar-primary: #6b3fa0;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #6b3fa0;
+}
+
 :root,
 html[data-theme="violet"] {
   --primary: oklch(0.526 0.247 293);

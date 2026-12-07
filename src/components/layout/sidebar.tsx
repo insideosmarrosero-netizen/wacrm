@@ -1,6 +1,7 @@
 "use client";
 
 import { BrandLogo } from "@/components/brand-logo";
+import { BRAND } from "@/lib/brand";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
@@ -191,7 +192,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           <Link
             href="/dashboard"
             className="flex items-center gap-2"
-            aria-label={t("title")}
+            aria-label={BRAND.name}
           >
             <BrandLogo className="h-7" />
           </Link>
