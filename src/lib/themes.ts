@@ -83,7 +83,7 @@ const ALL_THEMES: ReadonlyArray<ThemeMeta> = [
     id: "ebia",
     name: "EBIA",
     tagline: "Púrpura de marca de EBIA sobre blanco y gris espacial.",
-    swatch: "#6b3fa0",
+    swatch: "#6516f7",
   },
   {
     id: "violet",

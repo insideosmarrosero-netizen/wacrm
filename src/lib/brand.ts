@@ -24,6 +24,8 @@ export interface BrandPreset {
    * name as text instead, so a brand can ship before its asset exists.
    */
   logo: { src: string; width: number; height: number } | null;
+  /** Optional variant for dark mode (e.g. a white wordmark). */
+  logoDark?: { src: string; width: number; height: number };
   /** Accent theme applied by default (see src/lib/themes.ts). */
   themeId: "saluddigna" | "ebia";
   /** Favicon background (hex; the edge icon route can't read CSS vars). */
@@ -41,11 +43,12 @@ export const BRANDS: Record<BrandId, BrandPreset> = {
   ebia: {
     id: "ebia",
     name: "EBIA",
-    // Drop the wordmark at public/brand/logo-ebia.png and set its real
-    // pixel size here; until then the name is rendered as text.
-    logo: null,
+    // Purple wordmark on light surfaces, white one in dark mode. A black
+    // variant (logo-ebia-black.png) is kept for print/monochrome use.
+    logo: { src: "/brand/logo-ebia.png", width: 507, height: 200 },
+    logoDark: { src: "/brand/logo-ebia-white.png", width: 508, height: 200 },
     themeId: "ebia",
-    iconColor: "#6b3fa0",
+    iconColor: "#6516f7",
   },
 };
 

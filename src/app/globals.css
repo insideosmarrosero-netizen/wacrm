@@ -180,17 +180,29 @@ html[data-theme="saluddigna"] {
 
 /* EBIA: púrpura de marca sobre blanco y gris espacial. */
 html[data-theme="ebia"] {
-  --primary: #6b3fa0;
+  --primary: #6516f7;
   --primary-foreground: #ffffff;
-  --primary-hover: #56317f;
-  --primary-soft: rgb(107 63 160 / 0.12);
-  --primary-soft-2: rgb(107 63 160 / 0.22);
-  --ring: #6b3fa0;
-  --chart-1: #6b3fa0;
+  --primary-hover: #5010d0;
+  --primary-soft: rgb(101 22 247 / 0.12);
+  --primary-soft-2: rgb(101 22 247 / 0.22);
+  --ring: #6516f7;
+  --chart-1: #6516f7;
   --chart-2: #8e8e93;
-  --sidebar-primary: #6b3fa0;
+  --sidebar-primary: #6516f7;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-ring: #6b3fa0;
+  --sidebar-ring: #6516f7;
+}
+
+/* EBIA en modo oscuro: el púrpura de marca (#6516F7) apenas contrasta
+ * sobre fondos casi negros, así que enlaces y anillos usan un tono más
+ * claro de la misma familia. */
+html[data-theme="ebia"][data-mode="dark"] {
+  --primary: #8b5cff;
+  --primary-hover: #a17dff;
+  --ring: #8b5cff;
+  --chart-1: #8b5cff;
+  --sidebar-primary: #8b5cff;
+  --sidebar-ring: #8b5cff;
 }
 
 :root,

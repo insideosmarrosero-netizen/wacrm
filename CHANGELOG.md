@@ -19,8 +19,8 @@ and polish.
 
 - **Brand presets.** `NEXT_PUBLIC_BRAND` (build-time) picks the deploy's
   name, logo, accent theme and favicon color from `src/lib/brand.ts`:
-  `saluddigna` (default, unchanged) or `ebia` (purple accent, text
-  wordmark until `public/brand/logo-ebia.png` is added). Each brand's
+  `saluddigna` (default, unchanged) or `ebia` (brand purple #6516F7,
+  purple wordmark in light mode and white wordmark in dark mode). Each brand's
   accent only appears in its own deploy's theme picker.
 - **Click-to-WhatsApp ad attribution.** When a chat is opened from a
   Facebook / Instagram ad, the `referral` Meta sends on the first message
