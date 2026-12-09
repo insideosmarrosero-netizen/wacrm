@@ -13,8 +13,11 @@
  *   2. Add an entry below. The order here drives the picker grid.
  */
 
+import { BRAND } from "@/lib/brand";
+
 export const THEME_IDS = [
   "saluddigna",
+  "ebia",
   "violet",
   "emerald",
   "cobalt",
@@ -24,7 +27,8 @@ export const THEME_IDS = [
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
-export const DEFAULT_THEME: ThemeId = "saluddigna";
+// Each brand (src/lib/brand.ts) starts on its own accent.
+export const DEFAULT_THEME: ThemeId = BRAND.theme;
 
 export const STORAGE_KEY = "wacrm.theme";
 
@@ -68,12 +72,18 @@ export interface ThemeMeta {
   swatch: string;
 }
 
-export const THEMES: ReadonlyArray<ThemeMeta> = [
+const ALL_THEMES: ReadonlyArray<ThemeMeta> = [
   {
     id: "saluddigna",
     name: "Salud Digna",
     tagline: "Verde de marca de Salud Digna, igual que Salud Digna OS.",
     swatch: "#1f7a35",
+  },
+  {
+    id: "ebia",
+    name: "ebia",
+    tagline: "Púrpura de marca de ebia sobre blanco y gris espacial.",
+    swatch: "#6516f7",
   },
   {
     id: "violet",
@@ -106,6 +116,19 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
     swatch: "oklch(0.645 0.22 16)",
   },
 ];
+
+/** Brand accents (one per brand) other than this deployment's own. */
+const OTHER_BRAND_THEMES: ReadonlyArray<ThemeId> = (["saluddigna", "ebia"] as const).filter(
+  (id) => id !== BRAND.theme
+);
+
+/**
+ * Picker catalog: this brand's accent first, then the generic ones. The
+ * other brands' accents stay valid ids (THEME_IDS) but are not offered.
+ */
+export const THEMES: ReadonlyArray<ThemeMeta> = ALL_THEMES.filter(
+  (t) => !OTHER_BRAND_THEMES.includes(t.id)
+);
 
 export function isThemeId(value: unknown): value is ThemeId {
   return (

@@ -162,6 +162,31 @@ html[data-mode="light"] {
 
 /* ---- ACCENT: primary color ---- */
 
+/* ebia: púrpura de marca #6516F7 (texto blanco legible), fondos suaves
+ * del mismo púrpura; los neutros son los grises claros compartidos. */
+html[data-theme="ebia"] {
+  --primary: #6516f7;
+  --primary-foreground: #ffffff;
+  --primary-hover: #5210d0;
+  --primary-soft: rgb(101 22 247 / 0.1);
+  --primary-soft-2: rgb(101 22 247 / 0.18);
+  --ring: #6516f7;
+  --chart-1: #6516f7;
+  --chart-2: #a78bfa;
+  --sidebar-primary: #6516f7;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #6516f7;
+}
+
+/* Brand-tinted active nav item in light mode (sidebar-accent is green
+ * for Salud Digna in the shared light neutrals). */
+html[data-theme="ebia"][data-mode="light"] {
+  --accent: #f4effe;
+  --accent-foreground: #4c0fbd;
+  --sidebar-accent: #efe7fe;
+  --sidebar-accent-foreground: #4c0fbd;
+}
+
 /* Salud Digna: verde de acción #1F7A35 (texto blanco legible), verde
  * del logo #7ED957 para fondos suaves, naranja #F5821F de apoyo. */
 html[data-theme="saluddigna"] {
