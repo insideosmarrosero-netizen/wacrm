@@ -181,6 +181,24 @@ export async function dispatchInboundToAiReply(
           .eq('id', conversationId)
           .is('assigned_agent_id', null)
       }
+      // Optional customer-facing notice so the handoff isn't silent.
+      // Opt-in per deployment via AI_HANDOFF_MESSAGE; unset → unchanged
+      // behaviour. Best-effort: a failed send must not undo the handoff.
+      const handoffNotice = process.env.AI_HANDOFF_MESSAGE?.trim()
+      if (handoffNotice) {
+        try {
+          await engineSendText({
+            accountId,
+            userId: configOwnerUserId,
+            conversationId,
+            contactId,
+            text: handoffNotice,
+            aiGenerated: true,
+          })
+        } catch (err) {
+          console.warn('[ai auto-reply] handoff notice failed:', err)
+        }
+      }
       return
     }
 
