@@ -29,6 +29,7 @@
     "flows": "플로우",
     "aiAgents": "AI 에이전트",
     "pharmacovigilance": "약물감시",
+    "technovigilance": "의료기기 감시",
     "settings": "설정",
     "beta": "베타",
     "unreadConversations": "읽지 않은 대화 {count}건",

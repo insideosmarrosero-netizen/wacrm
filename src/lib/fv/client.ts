@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import type { SgSystem } from "@/lib/fv/constants";
 
 export type FvRole = "rfv" | "suplente" | "tecnico" | "consulta";
 
@@ -95,6 +96,15 @@ export interface FvCase {
   voided_by: string | null;
   voided_at: string | null;
   created_at: string;
+  indication: string | null;
+  dose: string | null;
+  route: string | null;
+  therapy_start: string | null;
+  therapy_end: string | null;
+  dechallenge: string | null;
+  rechallenge: string | null;
+  alternative_causes: string | null;
+  external_info: string | null;
 }
 
 export interface FvTask {
@@ -113,8 +123,12 @@ export interface FvTask {
 
 export interface FvAttachment {
   id: string;
+  system: SgSystem;
   case_id: string | null;
   compliance_item_id: string | null;
+  tv_case_id: string | null;
+  ref_type: string | null;
+  ref_id: string | null;
   kind: string;
   storage_path: string;
   file_name: string;
@@ -135,6 +149,7 @@ export interface FvOfficialReport {
   status: string;
   notes: string | null;
   evidence_attachment_id: string;
+  sent_document_attachment_id: string | null;
   notified_by: string;
   created_at: string;
 }
@@ -171,6 +186,7 @@ export interface FvAuditEntry {
 
 export interface FvMember {
   id: string;
+  system: SgSystem;
   user_id: string;
   fv_role: FvRole;
   notes: string | null;
@@ -194,18 +210,27 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** Sube un archivo al bucket privado y lo registra como adjunto. */
+/** Sube un archivo al bucket privado y lo registra como adjunto del registro indicado. */
 export async function uploadFvFile(opts: {
   accountId: string;
   file: File;
   caseId?: string;
   complianceItemId?: string;
+  tvCaseId?: string;
+  refType?: string;
+  refId?: string;
   kind: string;
   description?: string;
 }): Promise<FvAttachment> {
   const supabase = createClient();
   const safeName = opts.file.name.normalize("NFD").replace(/[^\w.\-]+/g, "_").slice(-120);
-  const folder = opts.caseId ? `casos/${opts.caseId}` : `cumplimiento/${opts.complianceItemId}`;
+  const folder = opts.caseId
+    ? `casos/${opts.caseId}`
+    : opts.tvCaseId
+      ? `tv/${opts.tvCaseId}`
+      : opts.complianceItemId
+        ? `cumplimiento/${opts.complianceItemId}`
+        : `${opts.refType}/${opts.refId}`;
   const path = `${opts.accountId}/${folder}/${Date.now()}-${safeName}`;
   const { error } = await supabase.storage.from(FV_BUCKET).upload(path, opts.file, {
     upsert: false,
@@ -216,6 +241,9 @@ export async function uploadFvFile(opts: {
     p: {
       case_id: opts.caseId ?? null,
       compliance_item_id: opts.complianceItemId ?? null,
+      tv_case_id: opts.tvCaseId ?? null,
+      ref_type: opts.refType ?? null,
+      ref_id: opts.refId ?? null,
       kind: opts.kind,
       storage_path: path,
       file_name: opts.file.name,
@@ -237,6 +265,11 @@ export async function openFvFile(path: string) {
  * nombres de las personas de la cuenta (para mostrar autores).
  */
 export function useFvContext() {
+  return useSgContext("fv");
+}
+
+/** Contexto de un sistema (FV o TV): roles del usuario actual en ese sistema. */
+export function useSgContext(system: SgSystem) {
   const { accountId, user, canManageMembers, accountRole } = useAuth();
   const [members, setMembers] = useState<FvMember[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -260,7 +293,8 @@ export function useFvContext() {
     reload();
   }, [reload]);
 
-  const myRole = members?.find((m) => m.user_id === user?.id && !m.revoked_at)?.fv_role ?? null;
+  const myRole =
+    members?.find((m) => m.user_id === user?.id && !m.revoked_at && (m.system ?? "fv") === system)?.fv_role ?? null;
   const has = (...roles: FvRole[]) => !!myRole && roles.includes(myRole);
 
   return {
@@ -269,7 +303,9 @@ export function useFvContext() {
     accountRole,
     isAdmin: canManageMembers,
     loading: members === null,
-    members: members ?? [],
+    system,
+    allMembers: members ?? [],
+    members: (members ?? []).filter((m) => (m.system ?? "fv") === system),
     people,
     names,
     myRole,

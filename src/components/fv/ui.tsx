@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Loader2, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { FV_ENABLED, STATUS_LABEL, STATUS_TONE, type Option } from "@/lib/fv/constants";
+import { FV_ENABLED, STATUS_LABEL, STATUS_TONE, type Option, type SgSystem } from "@/lib/fv/constants";
 
 export const fieldClass =
   "h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 dark:bg-input/30";
@@ -101,7 +101,7 @@ export function YesNo({
   );
 }
 
-export function StatusBadge({ status }: { status: string }) {
+export function StatusBadge({ status, labels = STATUS_LABEL }: { status: string; labels?: Record<string, string> }) {
   return (
     <span
       className={cn(
@@ -109,7 +109,7 @@ export function StatusBadge({ status }: { status: string }) {
         STATUS_TONE[status] ?? "border-border bg-muted",
       )}
     >
-      {STATUS_LABEL[status] ?? status}
+      {labels[status] ?? status}
     </span>
   );
 }
@@ -185,30 +185,61 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "warn" | "
   );
 }
 
-const NAV = [
-  { href: "/farmacovigilancia", label: "Registro maestro" },
-  { href: "/farmacovigilancia/nuevo", label: "Nuevo caso" },
-  { href: "/farmacovigilancia/cumplimiento", label: "Cumplimiento / Reinspección" },
-  { href: "/farmacovigilancia/configuracion", label: "Organización y accesos" },
-];
+const NAV: Record<SgSystem, { href: string; label: string }[]> = {
+  fv: [
+    { href: "/farmacovigilancia", label: "Registro maestro" },
+    { href: "/farmacovigilancia/nuevo", label: "Nuevo caso" },
+    { href: "/farmacovigilancia/psur", label: "PSUR / PBRER" },
+    { href: "/farmacovigilancia/beneficio-riesgo", label: "Beneficio-riesgo" },
+    { href: "/farmacovigilancia/auditorias", label: "Auditorías y CAPA" },
+    { href: "/farmacovigilancia/capacitacion", label: "Capacitación" },
+    { href: "/farmacovigilancia/documentos", label: "Documentos" },
+    { href: "/farmacovigilancia/cumplimiento", label: "Reinspección" },
+    { href: "/farmacovigilancia/configuracion", label: "Organización" },
+  ],
+  tv: [
+    { href: "/tecnovigilancia", label: "Registro maestro" },
+    { href: "/tecnovigilancia/nuevo", label: "Nuevo reporte" },
+    { href: "/tecnovigilancia/alertas", label: "Alertas, FSCA y retiros" },
+    { href: "/tecnovigilancia/auditorias", label: "Auditorías y CAPA" },
+    { href: "/tecnovigilancia/capacitacion", label: "Capacitación" },
+    { href: "/tecnovigilancia/documentos", label: "Documentos" },
+    { href: "/tecnovigilancia/configuracion", label: "Organización" },
+  ],
+};
 
-export function FvHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+export function FvHeader({
+  title,
+  subtitle,
+  actions,
+  system = "fv",
+}: {
+  title: string;
+  subtitle?: string;
+  actions?: ReactNode;
+  system?: SgSystem;
+}) {
   const pathname = usePathname();
+  const items = NAV[system];
+  const root = items[0].href;
+  const subPaths = items.slice(1).map((i) => i.href);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-medium tracking-wide text-primary uppercase">Farmacovigilancia · SGFV</p>
+          <p className="text-xs font-medium tracking-wide text-primary uppercase">
+            {system === "fv" ? "Farmacovigilancia · SGFV" : "Tecnovigilancia · SGTV"}
+          </p>
           <h1 className="mt-1 text-2xl font-bold text-foreground">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
         </div>
         {actions}
       </div>
       <nav className="flex gap-1 overflow-x-auto border-b border-border">
-        {NAV.map((item) => {
+        {items.map((item) => {
           const active =
-            item.href === "/farmacovigilancia"
-              ? pathname === item.href || /^\/farmacovigilancia\/(?!nuevo|cumplimiento|configuracion)/.test(pathname)
+            item.href === root
+              ? pathname === root || (pathname.startsWith(`${root}/`) && !subPaths.some((sp) => pathname.startsWith(sp)))
               : pathname.startsWith(item.href);
           return (
             <Link
@@ -251,15 +282,18 @@ export function FvBrandGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-export function NotAuthorized({ isAdmin }: { isAdmin: boolean }) {
+export function NotAuthorized({ isAdmin, system = "fv" }: { isAdmin: boolean; system?: SgSystem }) {
   return (
     <div className="rounded-xl border border-dashed border-border bg-muted/30 p-8 text-center">
       <ShieldAlert className="mx-auto h-6 w-6 text-muted-foreground" />
-      <p className="mt-3 text-sm font-medium text-foreground">Acceso restringido al personal del SGFV</p>
+      <p className="mt-3 text-sm font-medium text-foreground">
+        Acceso restringido al personal del {system === "fv" ? "SGFV" : "SGTV"}
+      </p>
       <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
-        Por confidencialidad del paciente y del notificador, solo las personas designadas en el Sistema de
-        Farmacovigilancia pueden ver los casos. Puedes registrar una sospecha nueva desde “Nuevo caso”.
-        {isAdmin && " Como administrador, designa al RFV y su equipo en “Organización y accesos”."}
+        Por confidencialidad del paciente y del notificador, solo las personas designadas en el Sistema de{" "}
+        {system === "fv" ? "Farmacovigilancia" : "Tecnovigilancia"} pueden ver los casos y registros. Puedes registrar un
+        reporte nuevo desde la pestaña correspondiente.
+        {isAdmin && " Como administrador, designa al Responsable y su equipo en “Organización”."}
       </p>
     </div>
   );
