@@ -25,10 +25,12 @@ import {
   Users,
   UsersRound,
   Workflow,
+  Pill,
   X,
   Zap,
 } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
+import { FV_ENABLED } from "@/lib/fv/constants";
 
 // Per-role chip metadata used in the sidebar's account strip + the
 // Members tab roster. Keeping this near both consumers in a single
@@ -101,6 +103,10 @@ const navItems: NavItem[] = [
   { href: "/automations", labelKey: "automations", icon: Zap },
   { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
   { href: "/agents", labelKey: "aiAgents", icon: Bot },
+  // Módulo regulatorio de farmacovigilancia: solo en el CRM de EBIA.
+  ...(FV_ENABLED
+    ? [{ href: "/farmacovigilancia", labelKey: "pharmacovigilance", icon: Pill }]
+    : []),
 ];
 
 const bottomNavItems = [
