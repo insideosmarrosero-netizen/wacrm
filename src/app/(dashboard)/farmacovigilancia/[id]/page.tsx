@@ -21,7 +21,8 @@ import {
   type FvOfficialReport,
   type FvTask,
 } from "@/lib/fv/client";
-import { FvBrandGate, FvHeader, Loading, NotAuthorized, Notice, StatusBadge, fieldClass } from "@/components/fv/ui";
+import { FvBrandGate, FvHeader, Loading, NotAuthorized, Notice, Section, StatusBadge, fieldClass } from "@/components/fv/ui";
+import { CapaList } from "@/components/sg/capa";
 import {
   AttachmentsSection,
   AuditSection,
@@ -54,13 +55,16 @@ function CaseView() {
   const [followups, setFollowups] = useState<FvFollowup[]>([]);
   const [audit, setAudit] = useState<FvAuditEntry[]>([]);
   const [dups, setDups] = useState<Dup[]>([]);
+  const [openCapas, setOpenCapas] = useState(0);
+  const [versions, setVersions] = useState<{ version: number; reason: string | null; created_by: string | null; created_at: string }[]>([]);
+  const [brLinked, setBrLinked] = useState<{ id: string; code: string; status: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [voiding, setVoiding] = useState<{ reason: string; duplicate_of: string } | null>(null);
 
   const load = useCallback(async () => {
     if (!id || !fv.isMember) return;
     const supabase = createClient();
-    const [cr, tr, ar, rr, fr, lr, dr] = await Promise.all([
+    const [cr, tr, ar, rr, fr, lr, dr, cp, ev, br] = await Promise.all([
       supabase.from("fv_cases").select("*").eq("id", id).maybeSingle(),
       supabase.from("fv_tasks").select("*").eq("case_id", id).order("created_at"),
       supabase.from("fv_attachments").select("*").eq("case_id", id).order("created_at"),
@@ -68,6 +72,9 @@ function CaseView() {
       supabase.from("fv_followups").select("*").eq("case_id", id).order("contact_at"),
       supabase.from("fv_audit_log").select("*").eq("case_id", id).order("id"),
       supabase.rpc("fv_possible_duplicates", { p_case: id }),
+      supabase.from("sg_capas").select("id", { count: "exact", head: true }).eq("fv_case_id", id).in("status", ["abierta", "implementada"]),
+      supabase.from("fv_evaluation_versions").select("version, reason, created_by, created_at").eq("case_id", id).order("version"),
+      supabase.from("fv_br_evaluations").select("id, code, status").eq("case_id", id),
     ]);
     if (cr.error || !cr.data) {
       setError(cr.error?.message ?? "Caso no encontrado");
@@ -80,6 +87,9 @@ function CaseView() {
     setFollowups((fr.data ?? []) as FvFollowup[]);
     setAudit((lr.data ?? []) as FvAuditEntry[]);
     setDups((dr.data ?? []) as Dup[]);
+    setOpenCapas(cp.count ?? 0);
+    setVersions((ev.data ?? []) as typeof versions);
+    setBrLinked((br.data ?? []) as typeof brLinked);
     setError(null);
   }, [id, fv.isMember]);
 
@@ -179,7 +189,29 @@ function CaseView() {
       <FollowupSection {...props} followups={followups} />
       <TasksSection {...props} tasks={tasks} />
       <AttachmentsSection {...props} attachments={attachments} />
-      <CloseSection {...props} tasks={tasks} reports={reports} />
+      {c.benefit_risk && c.benefit_risk !== "sin_cambio" && (
+        <Notice tone="warn">
+          La evaluación marcó beneficio-riesgo “{c.benefit_risk.replace("_", " ")}”.{" "}
+          {brLinked.length ? (
+            <>Evaluación PFV-007: {brLinked.map((b) => <Link key={b.id} className="font-medium underline" href="/farmacovigilancia/beneficio-riesgo">{b.code} ({b.status})</Link>)}</>
+          ) : fv.canEdit ? (
+            <Link className="font-medium underline" href={`/farmacovigilancia/beneficio-riesgo?caso=${c.id}`}>Abrir evaluación FFV-008</Link>
+          ) : null}
+        </Notice>
+      )}
+      <Section title="CAPA del caso" description="Acciones correctivas y preventivas derivadas del caso. El caso no se cierra con CAPA sin eficacia verificada.">
+        <CapaList ctx={fv} system="fv" link={{ fv_case_id: c.id }} sourceType="caso" title="CAPA vinculadas" />
+      </Section>
+      {versions.length > 0 && (
+        <Section title="Versiones de la evaluación" description="Cada versión queda guardada y no se sobrescribe (PFV-002 §7).">
+          <ul className="space-y-1 text-xs">
+            {versions.map((v) => (
+              <li key={v.version}>v{v.version} · {fmtDateTime(v.created_at)} · {fv.nameOf(v.created_by)} — {v.reason}</li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      <CloseSection {...props} tasks={tasks} reports={reports} openCapas={openCapas} />
       <AuditSection audit={audit} fv={fv} />
     </div>
   );

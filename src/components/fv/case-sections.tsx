@@ -28,6 +28,7 @@ import {
   ATTACHMENT_KINDS,
   BENEFIT_RISK,
   CAPA,
+  CHALLENGE,
   CAUSALITY,
   CHANNELS,
   DRUG_CODING,
@@ -301,6 +302,8 @@ const EVAL_KEYS = [
   "event_type", "seriousness", "severity", "outcome", "expectedness", "causality", "causality_method",
   "causality_justification", "concomitant_meds", "relevant_history", "chronology", "meddra_pt", "meddra_llt",
   "meddra_version", "drug_coding_system", "drug_code", "benefit_risk", "evaluation_conclusion",
+  "indication", "dose", "route", "therapy_start", "therapy_end", "dechallenge", "rechallenge",
+  "alternative_causes", "external_info",
 ] as const;
 
 export function EvaluationSection({ c, fv, reload }: SectionProps) {
@@ -379,12 +382,25 @@ export function EvaluationSection({ c, fv, reload }: SectionProps) {
               </div>
             </Field>
           )}
+          <Grid cols={4}>
+            <Field label="Indicación"><Input {...txt("indication")} /></Field>
+            <Field label="Dosis"><Input {...txt("dose")} /></Field>
+            <Field label="Vía"><Input {...txt("route")} /></Field>
+            <Field label="Inicio del tratamiento"><input type="date" className={fieldClass} {...txt("therapy_start")} /></Field>
+            <Field label="Fin del tratamiento"><input type="date" className={fieldClass} {...txt("therapy_end")} /></Field>
+            <Field label="Retirada (dechallenge)"><NativeSelect value={e.dechallenge} onChange={set("dechallenge")} options={CHALLENGE} /></Field>
+            <Field label="Reexposición (rechallenge)"><NativeSelect value={e.rechallenge} onChange={set("rechallenge")} options={CHALLENGE} /></Field>
+          </Grid>
           <Grid cols={3}>
             <Field label="Esperabilidad" required><NativeSelect value={e.expectedness} onChange={set("expectedness")} options={EXPECTEDNESS} /></Field>
             <Field label="Causalidad" required><NativeSelect value={e.causality} onChange={set("causality")} options={CAUSALITY} /></Field>
             <Field label="Método de causalidad" hint="Ej.: OMS-UMC, Naranjo"><Input {...txt("causality_method")} /></Field>
           </Grid>
-          <Field label="Justificación de la causalidad" required><Textarea rows={2} {...txt("causality_justification")} /></Field>
+          <Field label="Justificación de la causalidad" required hint="Conclusión razonada con la información usada (PFV-002 §6)"><Textarea rows={2} {...txt("causality_justification")} /></Field>
+          <Grid cols={2}>
+            <Field label="Posibles factores alternativos"><Textarea rows={2} {...txt("alternative_causes")} /></Field>
+            <Field label="Información del fabricante o literatura"><Textarea rows={2} {...txt("external_info")} /></Field>
+          </Grid>
           <Grid cols={3}>
             <Field label="Medicamentos concomitantes"><Textarea rows={2} {...txt("concomitant_meds")} /></Field>
             <Field label="Antecedentes relevantes"><Textarea rows={2} {...txt("relevant_history")} /></Field>
@@ -396,7 +412,7 @@ export function EvaluationSection({ c, fv, reload }: SectionProps) {
             <Field label="Versión MedDRA"><Input {...txt("meddra_version")} placeholder="Ej.: 28.1" /></Field>
             <Field label="Codificación del medicamento"><NativeSelect value={e.drug_coding_system} onChange={set("drug_coding_system")} options={DRUG_CODING} /></Field>
             <Field label="Código ATC / WHODrug"><Input {...txt("drug_code")} /></Field>
-            <Field label="Beneficio-riesgo" hint="“Requiere revisión” escala al RFV (PFV-007)"><NativeSelect value={e.benefit_risk} onChange={set("benefit_risk")} options={BENEFIT_RISK} /></Field>
+            <Field label="Beneficio-riesgo" required hint="Distinto de “sin cambio” abre una evaluación PFV-007"><NativeSelect value={e.benefit_risk} onChange={set("benefit_risk")} options={BENEFIT_RISK} /></Field>
           </Grid>
           <Field label="Conclusión de la evaluación"><Textarea rows={3} {...txt("evaluation_conclusion")} /></Field>
           {!first && (
@@ -427,6 +443,12 @@ export function EvaluationSection({ c, fv, reload }: SectionProps) {
           <ReadValue label="MedDRA LLT">{c.meddra_llt}</ReadValue>
           <ReadValue label="Versión MedDRA">{c.meddra_version}</ReadValue>
           <ReadValue label={`Código ${labelOf(DRUG_CODING, c.drug_coding_system)}`}>{c.drug_code}</ReadValue>
+          <ReadValue label="Indicación">{c.indication}</ReadValue>
+          <ReadValue label="Dosis / vía">{[c.dose, c.route].filter(Boolean).join(" · ")}</ReadValue>
+          <ReadValue label="Tratamiento">{c.therapy_start ? `${fmtDate(c.therapy_start)} – ${fmtDate(c.therapy_end)}` : "—"}</ReadValue>
+          <ReadValue label="Retirada / reexposición">{`${labelOf(CHALLENGE, c.dechallenge)} / ${labelOf(CHALLENGE, c.rechallenge)}`}</ReadValue>
+          <div className="sm:col-span-2"><ReadValue label="Factores alternativos">{c.alternative_causes}</ReadValue></div>
+          <div className="sm:col-span-2"><ReadValue label="Fabricante / literatura">{c.external_info}</ReadValue></div>
           <div className="sm:col-span-2"><ReadValue label="Concomitantes">{c.concomitant_meds}</ReadValue></div>
           <div className="sm:col-span-2"><ReadValue label="Antecedentes">{c.relevant_history}</ReadValue></div>
           <div className="sm:col-span-2 lg:col-span-4"><ReadValue label="Cronología">{c.chronology}</ReadValue></div>
@@ -447,7 +469,7 @@ export function EvaluationSection({ c, fv, reload }: SectionProps) {
 // 04 · Reportabilidad (PFV-003)
 // ------------------------------------------------------------
 export function ReportabilitySection({ c, fv, reload, hasReports }: SectionProps & { hasReports: boolean }) {
-  const ready = !!c.evaluated_at && ["en_evaluacion", "notificacion_pendiente", "no_reportable"].includes(c.status);
+  const ready = !!c.evaluated_at && ["en_evaluacion", "evaluacion_completada", "notificacion_pendiente", "no_reportable"].includes(c.status);
   const editable = fv.canDecide && ready && !hasReports;
   const [d, setD] = useState({
     is_valid: c.is_valid, report_decision: c.report_decision ?? "", report_justification: c.report_justification ?? "",
@@ -538,6 +560,7 @@ export function OfficialReportSection({
   const canAdd = fv.canDecide && c.report_decision === "si" && !CLOSED.includes(c.status);
   const [r, setR] = useState({ channel: c.planned_channel ?? "", report_type: reports.length ? "complementaria" : "inicial", sent_at: toLocalInput(), official_code: "", notes: "" });
   const [file, setFile] = useState<File | null>(null);
+  const [sentDoc, setSentDoc] = useState<File | null>(null);
   const [statusEdit, setStatusEdit] = useState<{ id: string; status: string; reason: string } | null>(null);
   const { busy, run } = useAction(reload);
   const attById = Object.fromEntries(attachments.map((a) => [a.id, a]));
@@ -551,13 +574,19 @@ export function OfficialReportSection({
       return;
     }
     const ok = await run(async () => {
-      const att = await uploadFvFile({ accountId: fv.accountId!, file, caseId: c.id, kind: "evidencia_notificacion" });
+      const att = await uploadFvFile({ accountId: fv.accountId!, file, caseId: c.id, kind: "evidencia_notificacion", description: "Acuse / confirmación" });
+      const doc = sentDoc
+        ? await uploadFvFile({ accountId: fv.accountId!, file: sentDoc, caseId: c.id, kind: "evidencia_notificacion", description: "Documento enviado" })
+        : null;
       await fvRpc("fv_register_official_report", {
         p_case: c.id,
-        p: { ...r, sent_at: fromLocalInput(r.sent_at), evidence_attachment_id: att.id },
+        p: { ...r, sent_at: fromLocalInput(r.sent_at), evidence_attachment_id: att.id, sent_document_attachment_id: doc?.id ?? null },
       });
     }, "Notificación oficial registrada");
-    if (ok) setFile(null);
+    if (ok) {
+      setFile(null);
+      setSentDoc(null);
+    }
   };
 
   const late = c.report_deadline && reports.find((x) => x.report_type === "inicial" && new Date(x.sent_at) > new Date(c.report_deadline!));
@@ -628,8 +657,11 @@ export function OfficialReportSection({
             <Field label="Código oficial del reporte"><Input value={r.official_code} onChange={(e) => setR((p) => ({ ...p, official_code: e.target.value }))} /></Field>
           </Grid>
           <Grid cols={2}>
-            <Field label="Evidencia del envío" required hint="Acuse, PDF, captura o correo de confirmación">
+            <Field label="Acuse o confirmación" required hint="Acuse, captura o correo de confirmación de ARCSA">
               <input type="file" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />
+            </Field>
+            <Field label="Documento enviado" hint="Formulario o archivo remitido (PFV-003 §8)">
+              <input type="file" onChange={(e) => setSentDoc(e.target.files?.[0] ?? null)} className="text-sm" />
             </Field>
             <Field label="Observaciones"><Input value={r.notes} onChange={(e) => setR((p) => ({ ...p, notes: e.target.value }))} /></Field>
           </Grid>
@@ -889,7 +921,7 @@ export function AttachmentsSection({ c, fv, reload, attachments }: SectionProps 
 // ------------------------------------------------------------
 // 07 · Cierre
 // ------------------------------------------------------------
-export function CloseSection({ c, fv, reload, tasks, reports }: SectionProps & { tasks: FvTask[]; reports: FvOfficialReport[] }) {
+export function CloseSection({ c, fv, reload, tasks, reports, openCapas }: SectionProps & { tasks: FvTask[]; reports: FvOfficialReport[]; openCapas: number }) {
   const [f, setF] = useState({ final_conclusion: "", final_outcome: c.outcome ? labelOf(OUTCOMES, c.outcome) : "", final_classification: "",
     final_benefit_risk: "", signal_detected: false, capa_status: "", capa_reference: "" });
   const { busy, run } = useAction(reload);
@@ -901,6 +933,7 @@ export function CloseSection({ c, fv, reload, tasks, reports }: SectionProps & {
     ["Reportabilidad definida", c.report_decision === "si" || c.report_decision === "no"],
     ["Evidencia de notificación a ARCSA (si es reportable)", c.report_decision !== "si" || reports.length > 0],
     ["Sin tareas ni seguimientos abiertos", tasks.every((t) => t.status !== "abierta")],
+    ["CAPA del caso con eficacia verificada", openCapas === 0],
   ];
   const ready = checks.every(([, ok]) => ok);
 

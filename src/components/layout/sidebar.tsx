@@ -26,6 +26,7 @@ import {
   UsersRound,
   Workflow,
   Pill,
+  Stethoscope,
   X,
   Zap,
 } from "lucide-react";
@@ -105,7 +106,10 @@ const navItems: NavItem[] = [
   { href: "/agents", labelKey: "aiAgents", icon: Bot },
   // Módulo regulatorio de farmacovigilancia: solo en el CRM de EBIA.
   ...(FV_ENABLED
-    ? [{ href: "/farmacovigilancia", labelKey: "pharmacovigilance", icon: Pill }]
+    ? [
+        { href: "/farmacovigilancia", labelKey: "pharmacovigilance", icon: Pill },
+        { href: "/tecnovigilancia", labelKey: "technovigilance", icon: Stethoscope },
+      ]
     : []),
 ];
 
