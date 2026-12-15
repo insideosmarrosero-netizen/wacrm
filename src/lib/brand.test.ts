@@ -19,3 +19,11 @@ describe("resolveBrand", () => {
     expect(BRANDS.saluddigna.theme).toBe("saluddigna");
   });
 });
+
+describe("brand logos", () => {
+  it("ebia uses its real logo with a dark-mode variant", () => {
+    expect(BRANDS.ebia.logo?.src).toBe("/brand/logo-ebia.png");
+    expect(BRANDS.ebia.logoDark).toBe("/brand/logo-ebia-dark.png");
+    expect(BRANDS.ebia.iconMark).toMatch(/^data:image\/png;base64,/);
+  });
+});

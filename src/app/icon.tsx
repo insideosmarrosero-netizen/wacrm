@@ -27,6 +27,9 @@ export default function Icon() {
           borderRadius: 6,
         }}
       >
+        {BRAND.iconMark ? (
+          <img src={BRAND.iconMark} width={32} height={32} alt="" />
+        ) : (
         <svg
           width="20"
           height="20"
@@ -39,6 +42,7 @@ export default function Icon() {
         >
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
+        )}
       </div>
     ),
     { ...size },

@@ -20,15 +20,22 @@ export function BrandLogo({ className }: { className?: string }) {
       </span>
     );
   }
-  return (
+  const img = (src: string, extra: string, alt: string) => (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={BRAND.logo.src}
-      alt={BRAND.name}
-      width={BRAND.logo.width}
-      height={BRAND.logo.height}
-      className={cn("h-7 w-auto select-none", className)}
+      src={src}
+      alt={alt}
+      width={BRAND.logo!.width}
+      height={BRAND.logo!.height}
+      className={cn("h-7 w-auto select-none", className, extra)}
       draggable={false}
     />
+  );
+  if (!BRAND.logoDark) return img(BRAND.logo.src, "", BRAND.name);
+  return (
+    <>
+      {img(BRAND.logo.src, "[html[data-mode=dark]_&]:hidden", BRAND.name)}
+      {img(BRAND.logoDark, "hidden [html[data-mode=dark]_&]:block", "")}
+    </>
   );
 }
