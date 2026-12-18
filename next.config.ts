@@ -68,6 +68,12 @@ const APP_LOCALE = ["en", "pt", "es", "ko"].includes(process.env.NEXT_PUBLIC_APP
   : "en";
 
 const nextConfig: NextConfig = {
+  // Production builds type-check without test files: the tests run under
+  // vitest and `npm run typecheck`, and some (next-config.test.ts) import
+  // next.config, which hosting platforms may rewrite during the build.
+  typescript: {
+    tsconfigPath: "tsconfig.build.json",
+  },
   turbopack: {
     resolveAlias: {
       "@app-messages": `./messages/${APP_LOCALE}.json`,
