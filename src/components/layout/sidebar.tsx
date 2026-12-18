@@ -26,12 +26,14 @@ import {
   UsersRound,
   Workflow,
   Pill,
+  Radar,
   Stethoscope,
   X,
   Zap,
 } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
 import { FV_ENABLED } from "@/lib/fv/constants";
+import { OPS_ENABLED } from "@/lib/operaciones/cartera";
 
 // Per-role chip metadata used in the sidebar's account strip + the
 // Members tab roster. Keeping this near both consumers in a single
@@ -104,6 +106,8 @@ const navItems: NavItem[] = [
   { href: "/automations", labelKey: "automations", icon: Zap },
   { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
   { href: "/agents", labelKey: "aiAgents", icon: Bot },
+  // Centro de operaciones (recuperación de cartera): solo en el CRM de EBIA.
+  ...(OPS_ENABLED ? [{ href: "/operaciones", labelKey: "operations", icon: Radar }] : []),
   // Módulo regulatorio de farmacovigilancia: solo en el CRM de EBIA.
   ...(FV_ENABLED
     ? [
