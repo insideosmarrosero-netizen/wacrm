@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, CalendarClock, ListChecks, Radar, TrendingUp } from "lucide-react";
+import { Building2, CalendarClock, ListChecks, Plug, Radar, TrendingUp } from "lucide-react";
 import { CarteraTab } from "@/components/operaciones/cartera";
 import { ClientesTab } from "@/components/operaciones/clientes";
+import { IntegracionesTab } from "@/components/operaciones/integraciones";
 import { OportunidadesTab } from "@/components/operaciones/oportunidades";
 import { RenovacionesTab } from "@/components/operaciones/renovaciones";
 import { TareasTab } from "@/components/operaciones/tareas";
@@ -16,6 +17,7 @@ const TABS = [
   { id: "oportunidades", label: "Oportunidades", title: "Oportunidades por línea", icon: TrendingUp },
   { id: "tareas", label: "Tareas", title: "Tareas del equipo", icon: ListChecks },
   { id: "renovaciones", label: "Renovaciones", title: "Renovaciones", icon: CalendarClock },
+  { id: "integraciones", label: "Integraciones", title: "Agenda, correo, Meta y Drive", icon: Plug },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -68,6 +70,7 @@ function Operaciones() {
       {tab === "oportunidades" && <OportunidadesTab />}
       {tab === "tareas" && <TareasTab />}
       {tab === "renovaciones" && <RenovacionesTab />}
+      {tab === "integraciones" && <IntegracionesTab />}
     </div>
   );
 }
