@@ -907,6 +907,21 @@ function TriggerCard({
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {t("scheduleHint")}
                 </p>
+                <label className="mb-1 mt-3 block text-xs font-medium text-muted-foreground">
+                  {t("scheduleTagLabel")}
+                </label>
+                <TagSelect
+                  value={(config.tag_id as string) ?? ""}
+                  onChange={(v) => {
+                    const { tag_id: _omit, ...rest } = config
+                    void _omit
+                    onConfigChange(v ? { ...rest, tag_id: v } : rest)
+                  }}
+                  t={t}
+                />
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {t("scheduleTagHint")}
+                </p>
               </div>
             )}
           </div>
