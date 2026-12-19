@@ -1,0 +1,12 @@
+"use client";
+
+import { MetaPanel } from "@/components/operaciones/integraciones";
+import { OpsPage } from "@/components/operaciones/ops-page";
+
+export default function Page() {
+  return (
+    <OpsPage title="Meta Ads" subtitle="Campañas e indicadores de los últimos 30 días de la cuenta EBIA Publicidad.">
+      <MetaPanel full />
+    </OpsPage>
+  );
+}
