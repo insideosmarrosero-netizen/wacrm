@@ -1120,6 +1120,12 @@ export function triggerMatches(automation: Automation, ctx: AutomationContext | 
     return Boolean(tagId && cfg?.tag_id && cfg.tag_id === tagId)
   }
 
+  // The scheduler dispatches one time_based automation at a time.
+  if (automation.trigger_type === 'time_based') {
+    const scheduledId = ctx?.vars?.scheduled_automation_id
+    return typeof scheduledId !== 'string' || scheduledId === automation.id
+  }
+
   return true
 }
 
