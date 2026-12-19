@@ -27,6 +27,15 @@ const pageTitles: Record<string, string> = {
   "/broadcasts": "broadcasts",
   "/automations": "automations",
   "/settings": "settings",
+  "/agenda": "agenda",
+  "/correo": "email",
+  "/tareas": "tasks",
+  "/cartera": "portfolio",
+  "/clientes": "clients",
+  "/oportunidades": "opportunities",
+  "/renovaciones": "renewals",
+  "/meta-ads": "metaAds",
+  "/documentos": "documents",
 };
 
 function getPageTitleKey(pathname: string): string {

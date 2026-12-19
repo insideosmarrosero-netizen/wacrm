@@ -47,6 +47,7 @@ function Card({
   onReload,
   actions,
   children,
+  full,
 }: {
   icon: typeof Mail;
   title: string;
@@ -54,6 +55,8 @@ function Card({
   onReload: () => void;
   actions?: React.ReactNode;
   children: React.ReactNode;
+  /** Full-page module: no inner scroll cap. */
+  full?: boolean;
 }) {
   return (
     <section className="flex min-h-64 flex-col rounded-xl border border-border bg-card">
@@ -67,7 +70,7 @@ function Card({
           </Button>
         </div>
       </header>
-      <div className="flex-1 overflow-y-auto px-4 py-3" style={{ maxHeight: 420 }}>
+      <div className="flex-1 overflow-y-auto px-4 py-3" style={full ? undefined : { maxHeight: 420 }}>
         {state.error ? (
           <ErrorNote text={state.error} />
         ) : state.loading && !state.outputs ? (
@@ -81,7 +84,7 @@ function Card({
   );
 }
 
-function Agenda() {
+export function AgendaPanel({ full = false }: { full?: boolean }) {
   const [cal, setCal] = useState<string>(CALENDARS[0].id);
   const [dias, setDias] = useState("14");
   const s = useSource("agenda", { calendario: cal, dias });
@@ -95,6 +98,7 @@ function Agenda() {
       title="Agenda"
       state={s}
       onReload={s.reload}
+      full={full}
       actions={
         <>
           <select aria-label="Calendario" className={cn(fieldClass, "h-8 w-auto text-xs")} value={cal} onChange={(e) => setCal(e.target.value)}>
@@ -148,7 +152,7 @@ function Agenda() {
   );
 }
 
-function Correo() {
+export function CorreoPanel({ full = false }: { full?: boolean }) {
   const [box, setBox] = useState<"correo_recibidos" | "correo_enviados">("correo_recibidos");
   const s = useSource(box);
   const msgs = arr(s.outputs, "mensajes");
@@ -158,6 +162,7 @@ function Correo() {
       title={`Correo${s.outputs?.cuenta ? ` · ${str(s.outputs.cuenta)}` : ""}`}
       state={s}
       onReload={s.reload}
+      full={full}
       actions={
         <select aria-label="Bandeja" className={cn(fieldClass, "h-8 w-auto text-xs")} value={box} onChange={(e) => setBox(e.target.value as typeof box)}>
           <option value="correo_recibidos">Recibidos</option>
@@ -186,7 +191,7 @@ function Correo() {
 
 const CAMPAIGN_STATUS: Record<string, string> = { ACTIVE: "Activa", PAUSED: "Pausada", ARCHIVED: "Archivada", DELETED: "Eliminada" };
 
-function Meta() {
+export function MetaPanel({ full = false }: { full?: boolean }) {
   const c = useSource("meta_campanas");
   const k = useSource("meta_kpis");
   const camps = arr(c.outputs, "campanas");
@@ -199,6 +204,7 @@ function Meta() {
       icon={Megaphone}
       title={`Meta Ads${c.outputs?.cuenta ? ` · ${str(c.outputs.cuenta)}` : ""}`}
       state={state}
+      full={full}
       onReload={() => {
         c.reload();
         k.reload();
@@ -243,7 +249,7 @@ function Meta() {
   );
 }
 
-function Drive() {
+export function DrivePanel({ full = false }: { full?: boolean }) {
   const s = useSource("drive");
   const [q, setQ] = useState("");
   const files = arr(s.outputs, "archivos").filter((f) => !q || str(f.name).toLowerCase().includes(q.toLowerCase()));
@@ -253,6 +259,7 @@ function Drive() {
       title="Documentos de Drive"
       state={s}
       onReload={s.reload}
+      full={full}
       actions={
         <input
           type="search"
@@ -291,21 +298,5 @@ function Drive() {
         <p className="py-8 text-center text-sm text-muted-foreground">Sin documentos.</p>
       )}
     </Card>
-  );
-}
-
-export function IntegracionesTab() {
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Agenda, correo, Meta Ads y Drive de EBIA en modo de solo lectura. Cada bloque consulta su fuente al abrir esta pestaña.
-      </p>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Agenda />
-        <Correo />
-        <Meta />
-        <Drive />
-      </div>
-    </div>
   );
 }
