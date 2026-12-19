@@ -10,6 +10,7 @@ import {
   FileDown,
   Library,
   Plus,
+  ReceiptText,
   Send,
   ThumbsDown,
   ThumbsUp,
@@ -35,6 +36,7 @@ import {
   type QuoteItem,
   type QuoteStatus,
 } from "@/lib/cotizaciones/model";
+import { createInvoiceFromQuote } from "@/lib/facturacion/client";
 import { cn } from "@/lib/utils";
 import { ErrorNote, fieldClass, fmtDate, memberName, useMembers } from "@/components/operaciones/shared";
 import { StatusBadge } from "./lista";
@@ -73,7 +75,7 @@ const newLine = (): Line => ({
   discount_pct: 0,
 });
 
-interface ContactHit {
+export interface ContactHit {
   id: string;
   name: string | null;
   phone: string | null;
@@ -282,6 +284,28 @@ export function CotizacionEditor({ id }: { id: string }) {
     if (!quote.client_name.trim()) return toast.error("Indica el nombre del cliente.");
     if (!lines.length) return toast.error("Agrega al menos un ítem.");
     await transition("aprobada", { review_note: null }, "Cotización aprobada");
+  };
+
+  /** Opens the quote's invoice, or creates a draft invoice from it. */
+  const invoice = async () => {
+    if (!quote || !accountId) return;
+    setBusy(true);
+    try {
+      const { data: existing } = await createClient()
+        .from("fe_invoices")
+        .select("id")
+        .eq("account_id", accountId)
+        .eq("quote_id", quote.id)
+        .neq("status", "anulada")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const invoiceId = existing?.id ?? (await createInvoiceFromQuote(accountId, quote.id));
+      router.push(`/facturacion/${invoiceId}`);
+    } catch {
+      toast.error("No se pudo crear la factura.");
+      setBusy(false);
+    }
   };
 
   const remove = async () => {
@@ -579,6 +603,11 @@ export function CotizacionEditor({ id }: { id: string }) {
             </Button>
           </>
         )}
+        {canSendMessages && (st === "aprobada" || st === "enviada" || st === "aceptada") && (
+          <Button variant="outline" disabled={busy} onClick={invoice}>
+            <ReceiptText className="size-4" aria-hidden /> Facturar
+          </Button>
+        )}
         {canWrite && (st === "pendiente_aprobacion" || st === "enviada" || (st === "aprobada" && isOwner)) && (
           <Button variant="ghost" disabled={busy} onClick={() => transition("anulada", {}, "Cotización anulada")}>
             <Ban className="size-4" aria-hidden /> Anular
@@ -646,7 +675,7 @@ function Row({ k, v }: { k: string; v: string }) {
   );
 }
 
-function ContactPicker({
+export function ContactPicker({
   open,
   onOpenChange,
   onPick,
@@ -703,7 +732,7 @@ function ContactPicker({
   );
 }
 
-function ProductPicker({
+export function ProductPicker({
   open,
   onOpenChange,
   onPick,

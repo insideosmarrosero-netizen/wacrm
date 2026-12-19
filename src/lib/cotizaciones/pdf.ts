@@ -39,7 +39,7 @@ export function winAnsi(s: string | null | undefined): string {
     .replace(/[^\n\x20-\x7E\u00A1-\u00FF€•]/g, "");
 }
 
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const out: string[] = [];
   for (const para of winAnsi(text).split("\n")) {
     const words = para.split(/\s+/).filter(Boolean);
@@ -70,7 +70,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   return out;
 }
 
-function fmtDate(iso: string | null): string {
+export function fmtDate(iso: string | null): string {
   if (!iso) return "";
   const [y, m, d] = iso.slice(0, 10).split("-");
   return `${d}/${m}/${y}`;
