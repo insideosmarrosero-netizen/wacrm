@@ -191,10 +191,33 @@ export function CorreoPanel({ full = false }: { full?: boolean }) {
 
 const CAMPAIGN_STATUS: Record<string, string> = { ACTIVE: "Activa", PAUSED: "Pausada", ARCHIVED: "Archivada", DELETED: "Eliminada" };
 
-export function MetaPanel({ full = false }: { full?: boolean }) {
+export type MetaCampaign = { id: string; name: string; effective_status: string };
+
+export function MetaPanel({
+  full = false,
+  campaignAction,
+  onCampaigns,
+}: {
+  full?: boolean;
+  /** Extra control per campaign row (pause/activate on the Meta Ads page). */
+  campaignAction?: (campaign: MetaCampaign, reload: () => void) => React.ReactNode;
+  /** Receives the campaign list each time it loads. */
+  onCampaigns?: (campaigns: MetaCampaign[]) => void;
+}) {
   const c = useSource("meta_campanas");
   const k = useSource("meta_kpis");
   const camps = arr(c.outputs, "campanas");
+  const campsKey = JSON.stringify(camps.map((x) => [x.id, x.name, x.effective_status]));
+  useEffect(() => {
+    if (!onCampaigns) return;
+    onCampaigns(
+      (JSON.parse(campsKey) as [unknown, unknown, unknown][]).map(([id, name, st]) => ({
+        id: str(id),
+        name: str(name),
+        effective_status: str(st),
+      })),
+    );
+  }, [campsKey, onCampaigns]);
   const kpis = arr(k.outputs, "indicadores");
   const first = kpis[0] ?? {};
   const num = (v: unknown) => (v == null || v === "" ? "—" : Number(v).toLocaleString("es-EC", { maximumFractionDigits: 2 }));
@@ -231,13 +254,22 @@ export function MetaPanel({ full = false }: { full?: boolean }) {
           {camps.map((x) => (
             <li key={str(x.id)} className="flex items-center justify-between gap-2 py-2 text-sm">
               <span className="min-w-0 truncate text-foreground">{str(x.name)}</span>
-              <span
-                className={cn(
-                  "shrink-0 rounded-full border px-2 py-0.5 text-[11px]",
-                  str(x.effective_status) === "ACTIVE" ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400" : "border-border text-muted-foreground",
+              <span className="flex shrink-0 items-center gap-2">
+                <span
+                  className={cn(
+                    "rounded-full border px-2 py-0.5 text-[11px]",
+                    str(x.effective_status) === "ACTIVE" ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400" : "border-border text-muted-foreground",
+                  )}
+                >
+                  {CAMPAIGN_STATUS[str(x.effective_status)] ?? str(x.effective_status)}
+                </span>
+                {campaignAction?.(
+                  { id: str(x.id), name: str(x.name), effective_status: str(x.effective_status) },
+                  () => {
+                    c.reload();
+                    k.reload();
+                  },
                 )}
-              >
-                {CAMPAIGN_STATUS[str(x.effective_status)] ?? str(x.effective_status)}
               </span>
             </li>
           ))}
