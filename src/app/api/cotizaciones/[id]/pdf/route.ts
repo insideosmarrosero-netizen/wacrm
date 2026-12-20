@@ -3,6 +3,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { OPS_ENABLED } from '@/lib/operaciones/cartera'
 import { buildQuotePdf } from '@/lib/cotizaciones/pdf'
 import { loadQuote } from '@/lib/cotizaciones/server'
+import { loadQuoteAssets } from '@/lib/cotizaciones/assets'
 
 /** GET /api/cotizaciones/:id/pdf — the quote as an EBIA-branded PDF. */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -17,7 +18,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   try {
     const found = await loadQuote(ctx.supabase, ctx.accountId, id)
     if (!found) return NextResponse.json({ error: 'Cotización no encontrada.' }, { status: 404 })
-    const pdf = await buildQuotePdf(found.quote, found.items)
+    const assets = await loadQuoteAssets(found.quote, found.items, ctx.accountId).catch(() => ({}))
+    const pdf = await buildQuotePdf(found.quote, found.items, assets)
     const draft = found.quote.status === 'borrador' || found.quote.status === 'pendiente_aprobacion'
     const name = `${found.quote.number}${draft ? '-borrador' : ''}.pdf`
     return new NextResponse(Buffer.from(pdf), {

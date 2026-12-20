@@ -31,6 +31,7 @@ vi.mock('@/lib/cotizaciones/mail', () => ({
   whatsappNotice: () => 'aviso',
 }))
 vi.mock('@/lib/cotizaciones/pdf', () => ({ buildQuotePdf: async () => new Uint8Array([1]) }))
+vi.mock('@/lib/cotizaciones/assets', () => ({ loadQuoteAssets: async () => ({}) }))
 const sendText = vi.fn()
 vi.mock('@/lib/automations/meta-send', () => ({
   engineSendText: (...a: unknown[]) => sendText(...a),

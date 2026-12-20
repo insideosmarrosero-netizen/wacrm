@@ -76,6 +76,8 @@ export interface QuoteItem {
   unit_price: number;
   discount_pct: number;
   line_total: number;
+  /** Print the catalogue pictures under this line (never for ASTRA). */
+  show_images: boolean;
 }
 
 export interface Product {
@@ -87,6 +89,8 @@ export interface Product {
   unit: string;
   price: number;
   active: boolean;
+  /** Storage paths in the ops-media bucket. */
+  images: string[];
 }
 
 export interface QuoteSettings {
@@ -97,6 +101,8 @@ export interface QuoteSettings {
   warranty_terms: string | null;
   import_note: string | null;
   whatsapp_template: string | null;
+  /** Optional replacement for the bundled logo (ops-media path). */
+  logo_path?: string | null;
 }
 
 export const DEFAULT_IMPORT_NOTE =
@@ -138,3 +144,11 @@ export function addDays(isoDate: string, days: number): string {
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const MEDIA_BUCKET = "ops-media";
+export const MAX_PRODUCT_IMAGES = 6;
+
+/** ASTRA is software: its quotes never carry equipment pictures. */
+export function isAstra(...texts: (string | null | undefined)[]): boolean {
+  return texts.some((t) => !!t && /astra/i.test(t));
+}

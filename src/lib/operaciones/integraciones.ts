@@ -40,6 +40,23 @@ export function agendaWindow(now: Date, days: number): { inicio: string; fin: st
   return { inicio: start.toISOString(), fin: end.toISOString() };
 }
 
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Explicit agenda range for the calendar view: [desde 00:00, hasta 24:00)
+ * in Ecuador time (UTC-5, no DST). At most 62 days, within a year of `now`.
+ */
+export function agendaRange(desde: string | null, hasta: string | null, now: Date): { inicio: string; fin: string } | null {
+  if (!desde || !hasta || !DAY_RE.test(desde) || !DAY_RE.test(hasta)) return null;
+  const start = Date.parse(`${desde}T00:00:00-05:00`);
+  const end = Date.parse(`${hasta}T00:00:00-05:00`) + 86_400_000;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  if (end - start > 62 * 86_400_000) return null;
+  const year = 366 * 86_400_000;
+  if (start < now.getTime() - year || end > now.getTime() + year) return null;
+  return { inicio: new Date(start).toISOString(), fin: new Date(end).toISOString() };
+}
+
 /** Decodes the HTML entities IMAP subjects arrive with ("Invitaci&oacute;n"). */
 export function decodeEntities(s: string): string {
   const named: Record<string, string> = {

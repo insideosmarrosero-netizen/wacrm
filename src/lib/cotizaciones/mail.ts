@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import { ISSUER } from "./pdf";
-import { money, type Quote } from "./model";
+import type { Quote } from "./model";
 
 /**
  * Outgoing mail for quotes, through the mailbox's own SMTP server
@@ -30,7 +30,6 @@ export function quoteEmail(quote: Quote, message?: string | null) {
   const intro =
     message?.trim() ||
     `Adjuntamos la cotización ${quote.number}${quote.title ? ` para ${quote.title}` : ""}. Quedamos atentos a cualquier consulta.`;
-  const total = money(quote.total, quote.currency);
   const until = quote.valid_until ? quote.valid_until.split("-").reverse().join("/") : null;
 
   const text = [
@@ -38,7 +37,8 @@ export function quoteEmail(quote: Quote, message?: string | null) {
     "",
     intro,
     "",
-    `Total: ${total} (IVA incluido)${until ? ` · Válida hasta el ${until}` : ""}`,
+    ...(until ? [`Válida hasta el ${until}.`, ""] : []),
+    "El detalle, los precios y las condiciones comerciales están en el PDF adjunto.",
     "",
     "Saludos cordiales,",
     ISSUER.name,
@@ -57,10 +57,9 @@ export function quoteEmail(quote: Quote, message?: string | null) {
 <p style="margin:0 0 16px;white-space:pre-line">${esc(intro)}</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="background:#f6f3ff;border-radius:8px;width:100%"><tr><td style="padding:14px 16px;font-size:13px">
 <div style="color:#66666f">Cotización</div><div style="font-weight:bold;font-size:15px">${esc(quote.number)}</div>
-<div style="margin-top:8px;color:#66666f">Total (IVA incluido)</div><div style="font-weight:bold;font-size:18px;color:#6516F7">${esc(total)}</div>
 ${until ? `<div style="margin-top:8px;color:#66666f">Válida hasta el ${esc(until)}</div>` : ""}
 </td></tr></table>
-<p style="margin:16px 0 0;font-size:13px;color:#66666f">El detalle completo y las condiciones comerciales están en el PDF adjunto.</p>
+<p style="margin:16px 0 0;font-size:13px;color:#66666f">El detalle, los precios y las condiciones comerciales están en el PDF adjunto.</p>
 </td></tr>
 <tr><td style="padding:16px 28px 24px;font-size:12px;color:#66666f;border-top:1px solid #eee">
 <strong style="color:#1c1c1f">${esc(ISSUER.name)}</strong><br>RUC ${esc(ISSUER.ruc)} · ${esc(ISSUER.city)}<br>
