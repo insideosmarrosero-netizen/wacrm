@@ -205,7 +205,8 @@ export type NotificationType =
   | 'conversation_assigned'
   | 'quote_pending_approval'
   | 'quote_approved'
-  | 'quote_returned';
+  | 'quote_returned'
+  | 'site_lead';
 
 export interface Notification {
   id: string;
