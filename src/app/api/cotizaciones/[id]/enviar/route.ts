@@ -5,6 +5,7 @@ import { buildQuotePdf } from '@/lib/cotizaciones/pdf'
 import { sendQuoteEmail, smtpConfig, whatsappNotice } from '@/lib/cotizaciones/mail'
 import { EMAIL_RE } from '@/lib/cotizaciones/model'
 import { loadQuote } from '@/lib/cotizaciones/server'
+import { loadQuoteAssets } from '@/lib/cotizaciones/assets'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
@@ -93,7 +94,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const { data: me } = await db.from('profiles').select('email').eq('user_id', ctx.userId).maybeSingle()
   try {
-    const pdf = await buildQuotePdf(quote, items)
+    const assets = await loadQuoteAssets(quote, items, ctx.accountId).catch(() => ({}))
+    const pdf = await buildQuotePdf(quote, items, assets)
     await sendQuoteEmail({ quote, pdf, to, cc, message, replyTo: (me?.email as string | undefined) ?? null })
   } catch (err) {
     console.error('[cotizaciones/enviar] mail', err)

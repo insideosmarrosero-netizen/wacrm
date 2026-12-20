@@ -1,5 +1,17 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { money, type Quote, type QuoteItem } from "./model";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { EBIA_LOGO_PNG_BASE64 } from "./logo-data";
+import { isAstra, money, type Quote, type QuoteItem } from "./model";
+
+/** Pictures and logo bytes loaded by the server before rendering. */
+export interface QuoteAssets {
+  /** Replacement logo (PNG or JPEG); the bundled official logo otherwise. */
+  logo?: Uint8Array | null;
+  /** Product pictures per quote item id, already in display order. */
+  images?: Record<string, Uint8Array[]>;
+}
+
+const isPng = (b: Uint8Array) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+const isJpeg = (b: Uint8Array) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 
 /** Issuer block printed on every quote. */
 export const ISSUER = {
@@ -76,7 +88,17 @@ export function fmtDate(iso: string | null): string {
   return `${d}/${m}/${y}`;
 }
 
-export async function buildQuotePdf(quote: Quote, items: QuoteItem[]): Promise<Uint8Array> {
+async function embedImage(doc: PDFDocument, bytes: Uint8Array): Promise<PDFImage | null> {
+  try {
+    if (isPng(bytes)) return await doc.embedPng(bytes);
+    if (isJpeg(bytes)) return await doc.embedJpg(bytes);
+  } catch {
+    /* a damaged picture is skipped, never fails the quote */
+  }
+  return null;
+}
+
+export async function buildQuotePdf(quote: Quote, items: QuoteItem[], assets: QuoteAssets = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Cotización ${quote.number}`);
   doc.setAuthor(ISSUER.name);
@@ -84,6 +106,19 @@ export async function buildQuotePdf(quote: Quote, items: QuoteItem[]): Promise<U
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const cur = quote.currency || "USD";
+  const logo =
+    (assets.logo && (await embedImage(doc, assets.logo))) ||
+    (await doc.embedPng(Uint8Array.from(Buffer.from(EBIA_LOGO_PNG_BASE64, "base64"))));
+  const pictures: Record<string, PDFImage[]> = {};
+  for (const it of items) {
+    if (it.show_images === false || isAstra(it.description, it.code)) continue;
+    const list: PDFImage[] = [];
+    for (const b of (assets.images?.[it.id] ?? []).slice(0, 3)) {
+      const img = await embedImage(doc, b);
+      if (img) list.push(img);
+    }
+    if (list.length) pictures[it.id] = list;
+  }
 
   let page: PDFPage = doc.addPage(A4);
   let y = A4[1] - M;
@@ -100,8 +135,10 @@ export async function buildQuotePdf(quote: Quote, items: QuoteItem[]): Promise<U
   // ---- header ----
   const header = () => {
     page.drawRectangle({ x: 0, y: A4[1] - 6, width: A4[0], height: 6, color: PURPLE });
-    text(ISSUER.brand, M, y - 22, { size: 30, f: bold, color: PURPLE });
-    text(ISSUER.slogan, M, y - 36, { size: 8.5, color: MUTED });
+    const lh = 40;
+    const lw = Math.min(170, (logo.width / logo.height) * lh);
+    page.drawImage(logo, { x: M, y: y - lh + 2, width: lw, height: (lw / logo.width) * logo.height });
+    text(ISSUER.slogan, M, y - lh - 10, { size: 8, color: PURPLE });
     const lines = [ISSUER.name, `RUC ${ISSUER.ruc}`, ISSUER.city, `${ISSUER.email} · ${ISSUER.phone}`, ISSUER.web];
     lines.forEach((l, i) => right(l, A4[0] - M, y - 6 - i * 11, { size: 8, f: i === 0 ? bold : font, color: i === 0 ? INK : MUTED }));
     y -= 72;
@@ -186,6 +223,26 @@ export async function buildQuotePdf(quote: Quote, items: QuoteItem[]): Promise<U
     right(Number(it.discount_pct) ? `${Number(it.discount_pct)}%` : "-", cols.disc, y, { size: 8.5, color: MUTED });
     right(money(it.line_total, cur), cols.total - 4, y, { size: 8.5, f: bold });
     y -= h;
+    const pics = pictures[it.id];
+    if (pics) {
+      const ph = 96;
+      const gap = 8;
+      const maxW = (cols.total - cols.desc - gap * 2) / 3;
+      if (y - ph - 8 < M + 40) {
+        newPage();
+        tableHead();
+      }
+      let x = cols.desc;
+      for (const img of pics) {
+        const scale = Math.min(maxW / img.width, ph / img.height);
+        const w = img.width * scale;
+        const hh = img.height * scale;
+        page.drawRectangle({ x: x - 1, y: y - ph + 4, width: w + 2, height: ph, borderColor: LINE, borderWidth: 0.5 });
+        page.drawImage(img, { x, y: y - ph + 4 + (ph - hh) / 2, width: w, height: hh });
+        x += w + gap;
+      }
+      y -= ph + 8;
+    }
   });
   page.drawLine({ start: { x: M, y: y + 4 }, end: { x: A4[0] - M, y: y + 4 }, thickness: 0.6, color: LINE });
   y -= 10;

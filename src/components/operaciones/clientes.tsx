@@ -28,6 +28,8 @@ const EMPTY: Omit<OpsAccount, "id" | "updated_at"> = {
 };
 
 const MODULE_OPTIONS = ["ASTRA PACS", "RX humano", "RX veterinario", "Medios de contraste", "Mantenimiento"];
+/** The patient/study volume only matters when ASTRA is contracted or offered. */
+const hasAstra = (modules: string[]) => modules.some((m) => /astra/i.test(m));
 
 function AccountDialog({
   open,
@@ -57,7 +59,7 @@ function AccountDialog({
       phase: form.phase,
       city: form.city?.trim() || null,
       modules: form.modules,
-      monthly_studies: form.monthly_studies,
+      monthly_studies: hasAstra(form.modules) ? form.monthly_studies : null,
       renewal_date: form.renewal_date || null,
       renewal_kind: form.renewal_kind?.trim() || null,
       notes: form.notes?.trim() || null,
@@ -103,31 +105,8 @@ function AccountDialog({
             <Label htmlFor="ops-city">Ciudad</Label>
             <Input id="ops-city" value={form.city ?? ""} onChange={(e) => set("city", e.target.value)} />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ops-studies">Estudios mensuales</Label>
-            <Input
-              id="ops-studies"
-              type="number"
-              min={0}
-              value={form.monthly_studies ?? ""}
-              onChange={(e) => set("monthly_studies", e.target.value === "" ? null : Math.max(0, Number(e.target.value)))}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ops-renewal">Fecha de renovación</Label>
-            <Input id="ops-renewal" type="date" value={form.renewal_date ?? ""} onChange={(e) => set("renewal_date", e.target.value || null)} />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="ops-rkind">Qué se renueva</Label>
-            <Input
-              id="ops-rkind"
-              placeholder="Ej.: suscripción ASTRA PACS, contrato de mantenimiento"
-              value={form.renewal_kind ?? ""}
-              onChange={(e) => set("renewal_kind", e.target.value)}
-            />
-          </div>
           <fieldset className="space-y-1.5 sm:col-span-2">
-            <legend className="text-sm font-medium">Líneas contratadas</legend>
+            <legend className="text-sm font-medium">Líneas contratadas o en oferta</legend>
             <div className="flex flex-wrap gap-2">
               {MODULE_OPTIONS.map((m) => {
                 const on = form.modules.includes(m);
@@ -145,6 +124,31 @@ function AccountDialog({
               })}
             </div>
           </fieldset>
+          {hasAstra(form.modules) && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="ops-studies">Pacientes / estudios atendidos al mes (para ASTRA)</Label>
+              <Input
+                id="ops-studies"
+                type="number"
+                min={0}
+                value={form.monthly_studies ?? ""}
+                onChange={(e) => set("monthly_studies", e.target.value === "" ? null : Math.max(0, Number(e.target.value)))}
+              />
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="ops-renewal">Fecha de renovación</Label>
+            <Input id="ops-renewal" type="date" value={form.renewal_date ?? ""} onChange={(e) => set("renewal_date", e.target.value || null)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="ops-rkind">Qué se renueva</Label>
+            <Input
+              id="ops-rkind"
+              placeholder="Ej.: suscripción ASTRA PACS, contrato de mantenimiento"
+              value={form.renewal_kind ?? ""}
+              onChange={(e) => set("renewal_kind", e.target.value)}
+            />
+          </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="ops-notes">Notas</Label>
             <Textarea id="ops-notes" rows={3} value={form.notes ?? ""} onChange={(e) => set("notes", e.target.value)} />

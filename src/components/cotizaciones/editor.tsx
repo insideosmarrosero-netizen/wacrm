@@ -28,6 +28,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   EDITABLE,
   EMAIL_RE,
+  isAstra,
   lineTotal,
   money,
   totals,
@@ -73,6 +74,7 @@ const newLine = (): Line => ({
   quantity: 1,
   unit_price: 0,
   discount_pct: 0,
+  show_images: true,
 });
 
 export interface ContactHit {
@@ -135,6 +137,7 @@ export function CotizacionEditor({ id }: { id: string }) {
         quantity: Number(r.quantity),
         unit_price: Number(r.unit_price),
         discount_pct: Number(r.discount_pct),
+        show_images: r.show_images !== false,
       })),
     );
     setRemoved([]);
@@ -242,6 +245,7 @@ export function CotizacionEditor({ id }: { id: string }) {
         quantity: Number(l.quantity),
         unit_price: Number(l.unit_price),
         discount_pct: Math.min(100, Math.max(0, Number(l.discount_pct) || 0)),
+        show_images: l.show_images && !isAstra(l.description, l.code),
       };
       const { error: iErr } = l.tmp
         ? await db.from("ops_quote_items").insert({ id: l.id, ...row })
@@ -472,6 +476,12 @@ export function CotizacionEditor({ id }: { id: string }) {
                 <span className="text-xs text-muted-foreground">Total</span>
                 <span className="h-9 content-center text-right font-semibold tabular-nums">{money(lineTotal(l), quote.currency)}</span>
               </div>
+              {l.product_id && !isAstra(l.description, l.code) && (
+                <label className={cn("col-span-12 flex items-center gap-2 text-xs text-muted-foreground", !ro && "sm:col-span-10")}>
+                  <input type="checkbox" disabled={ro} checked={l.show_images} onChange={(e) => setLine(l.id, { show_images: e.target.checked })} />
+                  Incluir las imágenes del catálogo en el PDF
+                </label>
+              )}
               {!ro && (
                 <div className="col-span-12 flex justify-end gap-1 sm:col-span-2 sm:items-end">
                   <Button variant="ghost" size="sm" aria-label="Subir" disabled={idx === 0} onClick={() => moveLine(idx, -1)}>↑</Button>
@@ -647,6 +657,7 @@ export function CotizacionEditor({ id }: { id: string }) {
               code: p.code,
               description: p.description ? `${p.name}\n${p.description}` : p.name,
               unit_price: Number(p.price),
+              show_images: !isAstra(p.line, p.name),
             },
           ]);
           setDirty(true);

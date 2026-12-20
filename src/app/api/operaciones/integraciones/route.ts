@@ -3,6 +3,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { OPS_ENABLED } from '@/lib/operaciones/cartera'
 import {
   SOURCES,
+  agendaRange,
   agendaWindow,
   isCalendarId,
   isSourceKey,
@@ -11,7 +12,7 @@ import {
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 
 /**
- * GET /api/operaciones/integraciones?fuente=<key>[&calendario=<id>&dias=<n>]
+ * GET /api/operaciones/integraciones?fuente=<key>[&calendario=<id>&(dias=<n> | desde=YYYY-MM-DD&hasta=YYYY-MM-DD)]
  *
  * Runs one of the read-only Make scenarios listed in SOURCES and returns
  * its declared outputs. Members of the account only, EBIA deployment only.
@@ -25,6 +26,11 @@ function inputsFor(fuente: SourceKey, url: URL): Record<string, string> | { erro
   if (fuente !== 'agenda') return {}
   const calendario = url.searchParams.get('calendario') || 'ebiaaustro@gmail.com'
   if (!isCalendarId(calendario)) return { error: 'Calendario no permitido.' }
+  if (url.searchParams.has('desde') || url.searchParams.has('hasta')) {
+    const range = agendaRange(url.searchParams.get('desde'), url.searchParams.get('hasta'), new Date())
+    if (!range) return { error: 'Rango de fechas no válido (máximo 62 días).' }
+    return { calendar_id: calendario, ...range }
+  }
   const dias = Math.min(90, Math.max(1, Number(url.searchParams.get('dias')) || 14))
   return { calendar_id: calendario, ...agendaWindow(new Date(), dias) }
 }
