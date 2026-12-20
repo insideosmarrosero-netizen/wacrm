@@ -9,6 +9,8 @@ import {
 } from '@/lib/automations/engine'
 import type { AutomationContext } from '@/lib/automations/engine'
 import { runDueTimeBasedAutomations } from '@/lib/automations/schedule'
+import { OPS_ENABLED } from '@/lib/operaciones/cartera'
+import { runDueMetaAdsSchedules } from '@/lib/operaciones/meta-ads-server'
 
 /**
  * Drain due `automation_pending_executions` rows and fire time_based
@@ -30,6 +32,9 @@ export async function GET(request: Request) {
   // response so a large tag audience doesn't hold the pinger's request.
   const tickAt = new Date()
   after(() => runDueTimeBasedAutomations(tickAt))
+
+  // EBIA: scheduled pause/activate of Meta Ads campaigns (via Make).
+  if (OPS_ENABLED) after(() => runDueMetaAdsSchedules())
 
   // Close out wait_for_reply runs whose 24h reply window lapsed. The
   // webhook already refuses to resume them; this just settles their
