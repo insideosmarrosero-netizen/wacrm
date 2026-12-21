@@ -134,3 +134,25 @@ export function layoutDay(items: CalItem[], day: Date, fromHour: number, toHour:
   if (cluster.length) flush();
   return out;
 }
+
+/** Value for an <input type="datetime-local"> in local time: YYYY-MM-DDTHH:mm. */
+export const toLocalInput = (d: Date) =>
+  `${ymd(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+/**
+ * Time clicked in a day column of the hour grid: `offsetMin` minutes below
+ * `fromHour`, rounded down to `step` minutes and kept inside the day.
+ */
+export function slotAt(day: Date, offsetMin: number, fromHour: number, step = 30): Date {
+  const total = fromHour * 60 + Math.floor(Math.max(0, offsetMin) / step) * step;
+  const minutes = Math.min(total, 24 * 60 - step);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(minutes / 60), minutes % 60);
+}
+
+/** Default due time for a new task on `day`: next full hour if it is today, else 09:00. */
+export function defaultDue(day: Date, now: Date): Date {
+  if (sameDay(day, now) && now.getHours() < 23) {
+    return new Date(day.getFullYear(), day.getMonth(), day.getDate(), now.getHours() + 1, 0);
+  }
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9, 0);
+}

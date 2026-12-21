@@ -29,18 +29,21 @@ const TYPE_LABEL = Object.fromEntries(TASK_TYPES.map((t) => [t.id, t.label])) as
 const SELECT =
   "id, type, title, notes, due_at, status, assignee_id, created_by, contact_id, conversation_id, deal_id, ops_account_id, done_at, created_at";
 
-function TaskDialog({
+export function TaskDialog({
   open,
   onOpenChange,
   members,
   clients,
   onSaved,
+  initialDue = "",
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   members: Member[];
   clients: { id: string; name: string }[];
   onSaved: () => void;
+  /** Prefilled "Vence" value (datetime-local, YYYY-MM-DDTHH:mm), e.g. from a calendar slot. */
+  initialDue?: string;
 }) {
   const { accountId, user, isOwner } = useAuth();
   const me = user?.id ?? null;
@@ -57,11 +60,11 @@ function TaskDialog({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data load / dialog reset on open
     setType("seguimiento");
     setTitle("");
-    setDue("");
+    setDue(initialDue);
     setAssignee(me ?? "");
     setClient("");
     setNotes("");
-  }, [open, me]);
+  }, [open, me, initialDue]);
 
   const save = async () => {
     if (!accountId || !me || !title.trim()) return;
