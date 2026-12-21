@@ -27,6 +27,7 @@ import {
   Workflow,
   Pill,
   Radar,
+  Target,
   FileText,
   ReceiptText,
   Package,
@@ -141,6 +142,7 @@ const navGroups: NavGroup[] = OPS_ENABLED
         titleKey: "groupSales",
         items: [
           { href: "/contacts", labelKey: "contacts", icon: Users },
+          { href: "/prospectos", labelKey: "prospects", icon: Target },
           { href: "/cartera", labelKey: "portfolio", icon: Radar },
           { href: "/clientes", labelKey: "clients", icon: Building2 },
           { href: "/oportunidades", labelKey: "opportunities", icon: TrendingUp },
