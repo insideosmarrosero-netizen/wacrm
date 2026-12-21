@@ -10,12 +10,15 @@ import { createClient } from "@/lib/supabase/client";
 import {
   KIND_LABEL,
   addDays,
+  defaultDue,
   fromYmd,
   itemsOn,
   layoutDay,
   sameDay,
   shift,
+  slotAt,
   startOfDay,
+  toLocalInput,
   viewTitle,
   visibleDays,
   ymd,
@@ -26,7 +29,8 @@ import {
 import { CALENDARS, decodeEntities, htmlToText, safeUrl } from "@/lib/operaciones/integraciones";
 import { TASK_TYPES } from "@/lib/operaciones/tareas";
 import { cn } from "@/lib/utils";
-import { ErrorNote, fieldClass } from "./shared";
+import { ErrorNote, fieldClass, useMembers } from "./shared";
+import { TaskDialog } from "./tareas";
 
 const KIND_STYLE: Record<CalKind, string> = {
   evento: "border-violet-500 bg-violet-500/12 text-violet-900 dark:text-violet-100",
@@ -118,6 +122,9 @@ export function Calendario() {
   const [errors, setErrors] = useState<string[]>([]);
   const [open, setOpen] = useState<CalItem | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const members = useMembers();
+  const [newDue, setNewDue] = useState<string | null>(null);
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- restore per-viewer preferences after mount
@@ -238,6 +245,16 @@ export function Calendario() {
   }, [load]);
 
   const shown = useMemo(() => items.filter((i) => prefs.kinds.includes(i.kind)), [items, prefs.kinds]);
+  const newTask = (due: Date) => {
+    setNewDue(toLocalInput(due));
+    if (!clients.length) {
+      createClient()
+        .from("ops_accounts")
+        .select("id, name")
+        .order("name")
+        .then(({ data }) => setClients((data ?? []) as { id: string; name: string }[]));
+    }
+  };
   const goDay = (d: Date) => {
     setAnchor(startOfDay(d));
     update({ view: "dia" });
@@ -275,6 +292,9 @@ export function Calendario() {
             </button>
           ))}
         </div>
+        <Button size="sm" onClick={() => newTask(defaultDue(anchor, new Date()))}>
+          <Plus className="size-4" aria-hidden /> Nuevo pendiente
+        </Button>
       </div>
 
       {/* Filters and time range */}
@@ -354,12 +374,20 @@ export function Calendario() {
       ))}
 
       {prefs.view === "mes" ? (
-        <MonthGrid days={days} anchor={anchor} items={shown} now={now} onDay={goDay} onItem={setOpen} />
+        <MonthGrid days={days} anchor={anchor} items={shown} now={now} onDay={goDay} onItem={setOpen} onNew={newTask} />
       ) : (
-        <TimeGrid days={days} items={shown} prefs={prefs} now={now} onDay={goDay} onItem={setOpen} />
+        <TimeGrid days={days} items={shown} prefs={prefs} now={now} onDay={goDay} onItem={setOpen} onNew={newTask} />
       )}
 
       <ItemDialog item={open} onClose={() => setOpen(null)} />
+      <TaskDialog
+        open={newDue !== null}
+        onOpenChange={(v) => !v && setNewDue(null)}
+        members={members}
+        clients={clients}
+        initialDue={newDue ?? ""}
+        onSaved={load}
+      />
     </div>
   );
 }
@@ -388,6 +416,7 @@ function MonthGrid({
   now,
   onDay,
   onItem,
+  onNew,
 }: {
   days: Date[];
   anchor: Date;
@@ -395,6 +424,7 @@ function MonthGrid({
   now: Date;
   onDay: (d: Date) => void;
   onItem: (i: CalItem) => void;
+  onNew: (due: Date) => void;
 }) {
   return (
     <div className="overflow-hidden rounded-xl border">
@@ -408,7 +438,19 @@ function MonthGrid({
           const list = itemsOn(items, d);
           const out = d.getMonth() !== anchor.getMonth();
           return (
-            <div key={ymd(d)} className={cn("min-h-28 border-b border-r p-1", out && "bg-muted/30")}>
+            <div
+              key={ymd(d)}
+              onClick={(e) => e.target === e.currentTarget && onNew(defaultDue(d, now))}
+              title="Clic en un espacio libre para crear un pendiente"
+              className={cn("group relative min-h-28 cursor-cell border-b border-r p-1", out && "bg-muted/30")}
+            >
+              <button
+                onClick={() => onNew(defaultDue(d, now))}
+                className="absolute right-1 top-1 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground opacity-0 hover:bg-muted focus-visible:opacity-100 group-hover:opacity-100"
+                aria-label={`Nuevo pendiente el ${d.getDate()}`}
+              >
+                <Plus className="size-3.5" aria-hidden />
+              </button>
               <button
                 onClick={() => onDay(d)}
                 className={cn(
@@ -444,6 +486,7 @@ function TimeGrid({
   now,
   onDay,
   onItem,
+  onNew,
 }: {
   days: Date[];
   items: CalItem[];
@@ -451,6 +494,7 @@ function TimeGrid({
   now: Date;
   onDay: (d: Date) => void;
   onItem: (i: CalItem) => void;
+  onNew: (due: Date) => void;
 }) {
   const hours = HOURS.slice(prefs.from, prefs.to);
   const pxPerMin = prefs.hourPx / 60;
@@ -501,12 +545,21 @@ function TimeGrid({
             ))}
           </div>
           {days.map((d) => (
-            <div key={ymd(d)} className="relative border-l">
+            <div
+              key={ymd(d)}
+              onClick={(e) => {
+                if (e.target !== e.currentTarget) return;
+                const offset = (e.clientY - e.currentTarget.getBoundingClientRect().top) / pxPerMin;
+                onNew(slotAt(d, offset, prefs.from));
+              }}
+              title="Clic en un espacio libre para crear un pendiente"
+              className="relative cursor-cell border-l"
+            >
               {hours.map((h, idx) => (
-                <div key={h} className="absolute inset-x-0 border-t border-dashed border-border/70" style={{ top: idx * prefs.hourPx }} />
+                <div key={h} className="pointer-events-none absolute inset-x-0 border-t border-dashed border-border/70" style={{ top: idx * prefs.hourPx }} />
               ))}
               {sameDay(d, now) && nowMin >= 0 && nowMin <= (prefs.to - prefs.from) * 60 && (
-                <div className="absolute inset-x-0 z-10 border-t-2 border-red-500" style={{ top: nowMin * pxPerMin }} aria-hidden />
+                <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-red-500" style={{ top: nowMin * pxPerMin }} aria-hidden />
               )}
               {layoutDay(items, d, prefs.from, prefs.to).map((p) => (
                 <button

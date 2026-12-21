@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutDay, shift, visibleDays, viewTitle, ymd, type CalItem } from "./calendario";
+import { defaultDue, layoutDay, shift, slotAt, toLocalInput, visibleDays, viewTitle, ymd, type CalItem } from "./calendario";
 import { agendaRange } from "./integraciones";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 21, h, m);
@@ -55,5 +55,26 @@ describe("agendaRange", () => {
     expect(agendaRange("2026-01-01", "2026-12-31", now)).toBeNull();
     expect(agendaRange("2029-01-01", "2029-01-02", now)).toBeNull();
     expect(agendaRange("2026-12-1", "2026-12-02", now)).toBeNull();
+  });
+});
+
+describe("new task from the calendar", () => {
+  it("formats datetime-local values in local time", () => {
+    expect(toLocalInput(new Date(2026, 0, 5, 7, 3))).toBe("2026-01-05T07:03");
+  });
+
+  it("rounds a clicked slot down to 30 minutes and keeps it in the day", () => {
+    const day = new Date(2026, 11, 21);
+    expect(toLocalInput(slotAt(day, 0, 7))).toBe("2026-12-21T07:00");
+    expect(toLocalInput(slotAt(day, 95, 7))).toBe("2026-12-21T08:30");
+    expect(toLocalInput(slotAt(day, -10, 7))).toBe("2026-12-21T07:00");
+    expect(toLocalInput(slotAt(day, 5000, 0))).toBe("2026-12-21T23:30");
+  });
+
+  it("defaults to the next hour today and 09:00 on other days", () => {
+    const now = new Date(2026, 11, 21, 14, 20);
+    expect(toLocalInput(defaultDue(new Date(2026, 11, 21), now))).toBe("2026-12-21T15:00");
+    expect(toLocalInput(defaultDue(new Date(2026, 11, 22), now))).toBe("2026-12-22T09:00");
+    expect(toLocalInput(defaultDue(new Date(2026, 11, 21), new Date(2026, 11, 21, 23, 10)))).toBe("2026-12-21T09:00");
   });
 });
