@@ -8,6 +8,7 @@ import {
   candidateSlots,
   freeSlots,
   humanDate,
+  isAllDayRange,
   humanTime,
   isOfficialSlot,
   parseSlotCode,
@@ -67,7 +68,9 @@ async function calendarBusy(from: Date, to: Date): Promise<Interval[]> {
       if (String(e.estado ?? e.status ?? "") === "cancelled") continue;
       const start = new Date(s);
       const end = f ? new Date(f) : new Date(start.getTime() + 3_600_000);
-      if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) out.push({ start, end });
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+      if (isAllDayRange(start, end)) continue; // the agenda scenario returns all-day items as midnight-to-midnight
+      out.push({ start, end });
     }
   }
   return out;
