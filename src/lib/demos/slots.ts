@@ -77,6 +77,18 @@ export function candidateSlots(now: Date, businessDays: number): Date[] {
   return out;
 }
 
+/**
+ * True for an all-day item sent as timestamps: it starts and ends at
+ * midnight in Ecuador and lasts whole days. Such items (reminders,
+ * project milestones) do not block demo slots.
+ */
+export function isAllDayRange(start: Date, end: Date): boolean {
+  const a = ecParts(start);
+  const b = ecParts(end);
+  const span = end.getTime() - start.getTime();
+  return a.hh === 0 && a.mm === 0 && b.hh === 0 && b.mm === 0 && span > 0 && span % 86_400_000 === 0;
+}
+
 const overlaps = (a: Interval, b: Interval) => a.start < b.end && b.start < a.end;
 
 /** Slots from `candidates` that do not overlap any busy interval. */

@@ -4,6 +4,7 @@ import {
   demoPromptSection,
   freeSlots,
   humanDate,
+  isAllDayRange,
   humanTime,
   isOfficialSlot,
   parseBooking,
@@ -59,6 +60,13 @@ describe("freeSlots", () => {
     expect(free).not.toContain("2026-12-21 10:00");
     expect(free).not.toContain("2026-12-21 10:30");
     expect(free).toContain("2026-12-21 11:00");
+  });
+});
+
+describe("isAllDayRange", () => {
+  it("recognises all-day items sent as midnight timestamps", () => {
+    expect(isAllDayRange(new Date("2026-12-21T05:00:00.000Z"), new Date("2026-12-22T05:00:00.000Z"))).toBe(true);
+    expect(isAllDayRange(new Date("2026-12-21T15:00:00Z"), new Date("2026-12-21T16:00:00Z"))).toBe(false);
   });
 });
 
