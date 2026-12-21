@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { AstraDealEmails } from "@/components/operaciones/astra-deal-emails";
 
 interface DealFormProps {
   open: boolean;
@@ -468,6 +469,8 @@ export function DealForm({
                 )}
               </div>
             )}
+
+            {deal && <AstraDealEmails dealId={deal.id} />}
           </div>
 
           <div className="border-t border-border/50 bg-popover/80 p-4">
