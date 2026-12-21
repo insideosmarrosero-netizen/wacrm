@@ -13,6 +13,9 @@ import {
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
+import { OPS_ENABLED } from '@/lib/operaciones/cartera'
+import { availableSlots, bookDemo, bookingReplyText } from '@/lib/demos/server'
+import { demoPromptSection, parseBooking, slotsForPrompt, wantsDemo } from '@/lib/demos/slots'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -130,13 +133,20 @@ export async function dispatchInboundToAiReply(
       latestUserMessage(messages),
     )
 
+    // EBIA: when the thread is about an ASTRA PACS demo, give the agent
+    // the free slots so it can book one itself (see src/lib/demos).
+    const demoSection = OPS_ENABLED && wantsDemo(messages)
+      ? await loadDemoSection(accountId)
+      : null
+
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
+      extra: demoSection ? [demoSection] : undefined,
     })
 
-    const { text, handoff, usage } = await generateReply({
+    const { text: rawText, handoff, usage } = await generateReply({
       config,
       systemPrompt,
       messages,
@@ -156,7 +166,17 @@ export async function dispatchInboundToAiReply(
       usage,
     })
 
-    if (handoff || !text) {
+    // A booking marker is only honoured when the slots were offered.
+    const parsed = demoSection
+      ? parseBooking(rawText)
+      : { text: rawText.split('[[AGENDAR_DEMO')[0].trim(), booking: null, invalid: false }
+    let text = parsed.text
+    if (parsed.invalid) {
+      text =
+        'Para dejar agendada tu demo necesito que me confirmes el horario que elegiste, tu nombre, tu institución y tu correo electrónico.'
+    }
+
+    if (handoff || (!text && !parsed.booking)) {
       // The model can't (or shouldn't) answer — stop auto-replying on
       // this thread and hand it to a human. We (a) pause the bot here
       // (sticky until re-enabled), (b) route the conversation to the
@@ -231,6 +251,26 @@ export async function dispatchInboundToAiReply(
     }
     if (claimed !== true) return
 
+    let handoffAfterSend = false
+    if (parsed.booking) {
+      const { data: contactRow } = await db
+        .from('contacts')
+        .select('phone')
+        .eq('id', contactId)
+        .maybeSingle()
+      const result = await bookDemo({
+        accountId,
+        actorUserId: configOwnerUserId,
+        contactId,
+        conversationId,
+        request: parsed.booking,
+        phone: (contactRow?.phone as string | undefined) ?? null,
+        source: 'ia',
+      })
+      text = bookingReplyText(result, parsed.booking)
+      handoffAfterSend = !result.ok && (result.reason === 'calendar_error' || result.reason === 'error')
+    }
+
     await engineSendText({
       accountId,
       userId: configOwnerUserId,
@@ -239,8 +279,37 @@ export async function dispatchInboundToAiReply(
       text,
       aiGenerated: true,
     })
+
+    if (handoffAfterSend) {
+      // The booking failed on our side: a human finishes it.
+      await db
+        .from('conversations')
+        .update({
+          ai_autoreply_disabled: true,
+          ai_handoff_summary: '🤖 El agente IA no pudo confirmar una demo de ASTRA PACS (error de agenda). Coordinar la demo con el cliente.',
+        })
+        .eq('id', conversationId)
+      if (config.handoffAgentId) {
+        await db
+          .from('conversations')
+          .update({ assigned_agent_id: config.handoffAgentId })
+          .eq('id', conversationId)
+          .is('assigned_agent_id', null)
+      }
+    }
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed:', err)
+  }
+}
+
+/** Demo booking instructions + free slots, or null when the agenda can't be read. */
+async function loadDemoSection(accountId: string): Promise<string | null> {
+  try {
+    const slots = await availableSlots(accountId)
+    return demoPromptSection(slotsForPrompt(slots))
+  } catch (err) {
+    console.warn('[ai auto-reply] demo availability unavailable (continuing without it):', err)
+    return null
   }
 }
 
