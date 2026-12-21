@@ -229,7 +229,7 @@ export async function deliverDemoEmail(bookingId: string, opts: { force?: boolea
     .eq("id", bookingId)
     .eq("status", "confirmada")
     .in("email_status", allowed)
-    .select("email, client_name, institution, starts_at, meet_url")
+    .select("account_id, contact_id, deal_id, email, client_name, institution, starts_at, meet_url")
     .maybeSingle();
   if (!claimed) return false;
   if (!claimed.email || !claimed.meet_url) {
@@ -245,6 +245,24 @@ export async function deliverDemoEmail(bookingId: string, opts: { force?: boolea
       meetUrl: claimed.meet_url as string,
     });
     await db.from("demo_bookings").update({ email_status: "enviado", email_sent_at: new Date().toISOString() }).eq("id", bookingId);
+    // Visible next to the other ASTRA stage e-mails (best-effort).
+    await db
+      .from("astra_email_log")
+      .upsert(
+        {
+          account_id: claimed.account_id,
+          kind: "demo_confirmada",
+          dedupe_key: `demo_confirmada:${bookingId}`,
+          contact_id: claimed.contact_id,
+          deal_id: claimed.deal_id,
+          demo_booking_id: bookingId,
+          to_email: claimed.email,
+          status: "enviado",
+          sent_at: new Date().toISOString(),
+        },
+        { onConflict: "account_id,dedupe_key" },
+      )
+      .then(({ error }) => error && console.warn("[demos] log", error.message));
     return true;
   } catch (err) {
     console.error("[demos] e-mail failed", err);

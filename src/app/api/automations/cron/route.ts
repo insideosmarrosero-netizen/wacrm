@@ -11,6 +11,7 @@ import type { AutomationContext } from '@/lib/automations/engine'
 import { runDueTimeBasedAutomations } from '@/lib/automations/schedule'
 import { OPS_ENABLED } from '@/lib/operaciones/cartera'
 import { runDueMetaAdsSchedules } from '@/lib/operaciones/meta-ads-server'
+import { runDueAstraEmails } from '@/lib/demos/astra-mail'
 
 /**
  * Drain due `automation_pending_executions` rows and fire time_based
@@ -35,6 +36,9 @@ export async function GET(request: Request) {
 
   // EBIA: scheduled pause/activate of Meta Ads campaigns (via Make).
   if (OPS_ENABLED) after(() => runDueMetaAdsSchedules())
+
+  // EBIA: ASTRA PACS stage e-mails (reminder, after demo, first contact, implementation).
+  if (OPS_ENABLED) after(() => runDueAstraEmails())
 
   // Close out wait_for_reply runs whose 24h reply window lapsed. The
   // webhook already refuses to resume them; this just settles their

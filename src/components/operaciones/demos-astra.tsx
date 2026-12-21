@@ -177,6 +177,7 @@ export function DemosAstra() {
           );
         })}
       </ul>
+      <AstraEmailConfig />
       <BookDialog open={open} onOpenChange={setOpen} onSaved={() => void load()} />
     </section>
   );
@@ -269,5 +270,81 @@ function BookDialog({ open, onOpenChange, onSaved }: { open: boolean; onOpenChan
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+interface EmailConfig {
+  enabled: boolean;
+  enabled_at: string | null;
+  whatsapp_url: string | null;
+  portal_url: string | null;
+}
+
+/** Encendido de los correos ASTRA por etapa (admin y propietario). */
+function AstraEmailConfig() {
+  const { canEditSettings } = useAuth();
+  const [cfg, setCfg] = useState<EmailConfig | null>(null);
+  const [wa, setWa] = useState("");
+  const [portal, setPortal] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api<EmailConfig>("/api/astra/correos/config")
+      .then((c) => {
+        setCfg(c);
+        setWa(c.whatsapp_url ?? "");
+        setPortal(c.portal_url ?? "");
+      })
+      .catch(() => setCfg(null));
+  }, []);
+
+  if (!cfg) return null;
+
+  const save = async (patch: Partial<EmailConfig>) => {
+    setSaving(true);
+    try {
+      const c = await api<EmailConfig>("/api/astra/correos/config", { method: "PUT", body: JSON.stringify(patch) });
+      setCfg(c);
+      toast.success("Guardado.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <details className="mt-4 rounded-md border p-3 text-sm">
+      <summary className="cursor-pointer font-medium">
+        Correos ASTRA por etapa · {cfg.enabled ? "automáticos encendidos" : "automáticos apagados"}
+      </summary>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Encendidos, salen solos: primer contacto (interesados con etiqueta Demo ASTRA y correo), recordatorio 24 h antes de la demo,
+        seguimiento 2 h después de la demo e implementación al ganar el negocio. La propuesta sale con el PDF al enviar una cotización
+        de un negocio ASTRA. La bienvenida se envía a mano desde el negocio. Nunca se envían a registros anteriores al encendido.
+      </p>
+      {canEditSettings ? (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label>Enlace de WhatsApp para los botones</Label>
+            <Input value={wa} placeholder="https://wa.me/593…" onChange={(e) => setWa(e.target.value)} />
+          </div>
+          <div>
+            <Label>Portal de ASTRA (correo de bienvenida)</Label>
+            <Input value={portal} placeholder="https://…" onChange={(e) => setPortal(e.target.value)} />
+          </div>
+          <div className="flex gap-2 sm:col-span-2">
+            <Button size="sm" variant="outline" disabled={saving} onClick={() => void save({ whatsapp_url: wa, portal_url: portal })}>
+              Guardar enlaces
+            </Button>
+            <Button size="sm" disabled={saving} onClick={() => void save({ enabled: !cfg.enabled })}>
+              {cfg.enabled ? "Apagar envíos automáticos" : "Encender envíos automáticos"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-muted-foreground">Solo un administrador puede cambiar esta configuración.</p>
+      )}
+    </details>
   );
 }

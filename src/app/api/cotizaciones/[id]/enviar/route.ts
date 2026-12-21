@@ -9,6 +9,7 @@ import { loadQuoteAssets } from '@/lib/cotizaciones/assets'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
+import { astraPipeline, loadAstraSettings, sendAstraEmail } from '@/lib/demos/astra-mail'
 
 /**
  * POST /api/cotizaciones/:id/enviar
@@ -96,7 +97,33 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const assets = await loadQuoteAssets(quote, items, ctx.accountId).catch(() => ({}))
     const pdf = await buildQuotePdf(quote, items, assets)
-    await sendQuoteEmail({ quote, pdf, to, cc, message, replyTo: (me?.email as string | undefined) ?? null })
+    // EBIA: a quote of an ASTRA PACS deal goes out as the ASTRA "propuesta"
+    // e-mail (same PDF attached) once the ASTRA e-mails are switched on.
+    const astra = quote.deal_id && !cc.length ? await astraProposal(db, ctx.accountId, quote.deal_id) : false
+    if (astra) {
+      const r = await sendAstraEmail({
+        accountId: ctx.accountId,
+        kind: 'propuesta',
+        dedupeKey: `propuesta:${quote.id}`,
+        to,
+        vars: {
+          nombre: quote.attention || quote.client_name || '',
+          institucion: quote.client_name || '',
+          cotizacion: `Cotización ${quote.number}`,
+          validaHasta: quote.valid_until ? quote.valid_until.split('-').reverse().join('/') : null,
+          ctaUrl: astra.whatsappUrl,
+        },
+        contactId: quote.contact_id,
+        dealId: quote.deal_id,
+        source: 'manual',
+        sentBy: ctx.userId,
+        force: true,
+        attachments: [{ filename: `${quote.number}.pdf`, content: Buffer.from(pdf), contentType: 'application/pdf' }],
+      })
+      if (!r.ok) throw new Error(r.message)
+    } else {
+      await sendQuoteEmail({ quote, pdf, to, cc, message, replyTo: (me?.email as string | undefined) ?? null })
+    }
   } catch (err) {
     console.error('[cotizaciones/enviar] mail', err)
     await db.from('ops_quotes').update({ sent_at: null }).eq('id', quote.id)
@@ -164,4 +191,17 @@ async function notifyClient(
     params: [first, quote.number],
   })
   return 'plantilla'
+}
+
+async function astraProposal(
+  db: ReturnType<typeof supabaseAdmin>,
+  accountId: string,
+  dealId: string,
+): Promise<{ whatsappUrl: string | null } | false> {
+  const settings = await loadAstraSettings(db, accountId)
+  if (!settings.enabled) return false
+  const pipe = await astraPipeline(db, accountId)
+  if (!pipe) return false
+  const { data: deal } = await db.from('deals').select('pipeline_id').eq('id', dealId).eq('account_id', accountId).maybeSingle()
+  return deal?.pipeline_id === pipe.id ? { whatsappUrl: settings.whatsapp_url } : false
 }
