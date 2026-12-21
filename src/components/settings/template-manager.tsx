@@ -12,6 +12,7 @@ import {
   Pencil,
   RotateCcw,
   Upload,
+  Send,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -241,8 +242,7 @@ export function TemplateManager() {
     };
   }
 
-  function openEdit(template: MessageTemplate) {
-    setEditingId(template.id);
+  function fillFormFrom(template: MessageTemplate) {
     setForm({
       name: template.name,
       category: template.category,
@@ -256,6 +256,20 @@ export function TemplateManager() {
       footer_text: template.footer_text ?? '',
       buttons: template.buttons ?? [],
     });
+  }
+
+  function openEdit(template: MessageTemplate) {
+    setEditingId(template.id);
+    fillFormFrom(template);
+    setDialogOpen(true);
+  }
+
+  // A DRAFT that never reached Meta goes through the initial POST
+  // /submit (which updates the caller's own unsubmitted draft row),
+  // so editingId stays null and the dialog shows "Submit for Approval".
+  function openSubmitDraft(template: MessageTemplate) {
+    setEditingId(null);
+    fillFormFrom(template);
     setDialogOpen(true);
   }
 
@@ -620,6 +634,19 @@ export function TemplateManager() {
                       >
                         <Pencil className="size-3.5" />
                         {t('edit')}
+                      </Button>
+                    )}
+                    {statusKey === 'DRAFT' && !template.meta_template_id && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openSubmitDraft(template)}
+                        title={t('submitDraftTitle')}
+                        aria-label={t('submitDraftLabel')}
+                        className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 px-2"
+                      >
+                        <Send className="size-3.5" />
+                        {t('submitDraft')}
                       </Button>
                     )}
                     {(statusKey === 'REJECTED' || statusKey === 'PAUSED') && (
