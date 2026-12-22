@@ -599,6 +599,25 @@ describe('inbound webhook: inbound media is mirrored (#466)', () => {
     })
   })
 
+  it.each([
+    ['a captioned photo', IMAGE_MESSAGE],
+    [
+      'a voice note',
+      {
+        id: 'wamid.AUD1',
+        from: '15551230000',
+        timestamp: '1700000000',
+        type: 'audio',
+        audio: { id: '777', mime_type: 'audio/ogg' },
+      },
+    ],
+  ])('flags %s so the AI dispatcher hands it to a human', async (_name, message) => {
+    await runWebhook(message)
+    expect(h.dispatchInboundToAiReply).toHaveBeenCalledWith(
+      expect.objectContaining({ inboundMessageId: message.id, inboundIsMedia: true }),
+    )
+  })
+
   it('falls back to the proxy URL when the upload is refused', async () => {
     h.state.storageUploadError = { message: 'mime type not supported' }
 

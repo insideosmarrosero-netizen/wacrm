@@ -5,6 +5,10 @@ import { getT, type Translate } from '@/lib/i18n/translate'
  *  keeps the internal note to a glanceable one-liner. */
 const MAX_QUOTE_LEN = 160
 
+/** Why the bot stopped: the model asked to, the reply cap was reached, or
+ *  the customer sent media the model can't read. */
+export type HandoffReason = 'model' | 'cap' | 'media'
+
 /**
  * Build the short internal note the auto-reply bot leaves on a
  * conversation when it hands off to a human. Deterministic — composed
@@ -21,14 +25,17 @@ const MAX_QUOTE_LEN = 160
 export function buildHandoffSummary(args: {
   messages: ChatMessage[]
   replyCount: number
+  reason?: HandoffReason
 }, t: Translate = getT('Handoff')): string {
-  const { messages, replyCount } = args
+  const { messages, replyCount, reason = 'model' } = args
 
   const lastCustomer = [...messages]
     .reverse()
     .find((m) => m.role === 'user' && m.content.trim())
 
-  const base = t('summary', { count: replyCount })
+  const base =
+    t('summary', { count: replyCount }) +
+    (reason === 'cap' ? t('capReached') : reason === 'media' ? t('mediaReceived') : '')
 
   if (!lastCustomer) return base
 

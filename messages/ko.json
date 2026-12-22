@@ -2497,7 +2497,9 @@
   },
   "Handoff": {
     "summary": "🤖 AI 에이전트가 {count, plural, =0 {답변하지 않고} other {#회 답변 후}} 대화를 상담원에게 전달했습니다.",
-    "lastMessage": " 고객의 마지막 메시지: “{message}”"
+    "lastMessage": " 고객의 마지막 메시지: “{message}”",
+    "capReached": " 자동 답변 최대 횟수에 도달했습니다.",
+    "mediaReceived": " 고객이 에이전트가 읽을 수 없는 사진, 음성 또는 파일을 보냈습니다."
   },
   "Metadata": {
     "description": "직접 호스팅할 수 있는 WhatsApp용 CRM 템플릿입니다."

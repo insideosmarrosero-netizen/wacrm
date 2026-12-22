@@ -2497,7 +2497,9 @@
   },
   "Handoff": {
     "summary": "🤖 El agente de IA transfirió la conversación {count, plural, =0 {sin responder} =1 {después de # respuesta} other {después de # respuestas}}.",
-    "lastMessage": " Último mensaje del cliente: “{message}”"
+    "lastMessage": " Último mensaje del cliente: “{message}”",
+    "capReached": " Llegó al máximo de respuestas automáticas.",
+    "mediaReceived": " El cliente envió una foto, un audio o un archivo que el agente no puede leer."
   },
   "Metadata": {
     "description": "Plantilla de CRM para WhatsApp que puedes alojar tú mismo."

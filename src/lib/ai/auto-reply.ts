@@ -4,9 +4,10 @@ import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
 import { generateReply } from './generate'
 import { buildSystemPrompt } from './defaults'
-import { buildHandoffSummary } from './handoff'
+import { buildHandoffSummary, type HandoffReason } from './handoff'
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
+import type { AiConfig, ChatMessage } from './types'
 import {
   engineSendText,
   loadAccountMetaCredentials,
@@ -15,6 +16,7 @@ import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { OPS_ENABLED } from '@/lib/operaciones/cartera'
 import { availableSlots, bookDemo, bookingReplyText } from '@/lib/demos/server'
+import { loadDignaosSection } from '@/lib/dignaos/live-data'
 import { demoPromptSection, parseBooking, slotsForPrompt, wantsDemo } from '@/lib/demos/slots'
 
 interface DispatchArgs {
@@ -29,6 +31,9 @@ interface DispatchArgs {
    *  a typing indicator (which also marks it read) is shown while the
    *  reply is generated. Optional so older callers keep working. */
   inboundMessageId?: string
+  /** The inbound is a photo, voice note, video or file. The model only
+   *  reads text, so these go straight to a human instead of the LLM. */
+  inboundIsMedia?: boolean
 }
 
 /**
@@ -43,8 +48,11 @@ interface DispatchArgs {
  *   - AI off / auto-reply disabled for the account
  *   - a human agent is assigned (they own the thread)
  *   - auto-reply was disabled for this conversation (prior handoff)
- *   - the per-conversation reply cap is reached
  *   - there's nothing to reply to
+ *
+ * Handed to a human without calling the LLM:
+ *   - the per-conversation reply cap is reached
+ *   - the inbound is media the model can't read
  *
  * The 24h WhatsApp session window is inherently open here — we're
  * reacting to a customer message that just landed — so no separate
@@ -59,6 +67,7 @@ export async function dispatchInboundToAiReply(
     contactId,
     configOwnerUserId,
     inboundMessageId,
+    inboundIsMedia,
   } = args
 
   try {
@@ -92,11 +101,23 @@ export async function dispatchInboundToAiReply(
     if (convErr || !conv) return
     if (conv.assigned_agent_id) return // a human owns this thread
     if (conv.ai_autoreply_disabled) return // handed off / turned off here
-    // Cheap early-out; the authoritative cap check is the atomic claim
-    // below (this read can race a concurrent inbound).
-    if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
 
     const messages = await buildConversationContext(db, conversationId)
+
+    // Going quiet here would leave the customer waiting with nobody told,
+    // so both cases hand off. The cap read is a cheap early-out; the
+    // authoritative check is the atomic claim below (this read can race a
+    // concurrent inbound).
+    const capReached = conv.ai_reply_count >= config.autoReplyMaxPerConversation
+    if (inboundIsMedia || capReached) {
+      await handOffToHuman(db, args, config, {
+        messages,
+        replyCount: conv.ai_reply_count ?? 0,
+        reason: inboundIsMedia ? 'media' : 'cap',
+      })
+      return
+    }
+
     if (messages.length === 0) return
 
     // Account-wide throttle on the shared BYO key. The per-conversation
@@ -139,11 +160,14 @@ export async function dispatchInboundToAiReply(
       ? await loadDemoSection(accountId)
       : null
 
+    // Salud Digna: current services and free times, read from DignaOS.
+    const dignaosSection = await loadDignaosSection(messages)
+
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
-      extra: demoSection ? [demoSection] : undefined,
+      extra: [demoSection, dignaosSection].filter((s): s is string => s !== null),
     })
 
     const { text: rawText, handoff, usage } = await generateReply({
@@ -177,48 +201,12 @@ export async function dispatchInboundToAiReply(
     }
 
     if (handoff || (!text && !parsed.booking)) {
-      // The model can't (or shouldn't) answer — stop auto-replying on
-      // this thread and hand it to a human. We (a) pause the bot here
-      // (sticky until re-enabled), (b) route the conversation to the
-      // configured handoff agent — null leaves it in the shared queue —
-      // and (c) leave a short internal note so whoever picks it up has
-      // context. Assigning fires the `on_conversation_assigned` trigger,
-      // which notifies the agent.
-      const summary = buildHandoffSummary({
+      // The model can't (or shouldn't) answer.
+      await handOffToHuman(db, args, config, {
         messages,
         replyCount: conv.ai_reply_count ?? 0,
+        reason: 'model',
       })
-      await db
-        .from('conversations')
-        .update({ ai_autoreply_disabled: true, ai_handoff_summary: summary })
-        .eq('id', conversationId)
-      // Only set the assignee when a target is configured AND the thread
-      // isn't already owned — never stomp an existing human assignment.
-      if (config.handoffAgentId) {
-        await db
-          .from('conversations')
-          .update({ assigned_agent_id: config.handoffAgentId })
-          .eq('id', conversationId)
-          .is('assigned_agent_id', null)
-      }
-      // Optional customer-facing notice so the handoff isn't silent.
-      // Opt-in per deployment via AI_HANDOFF_MESSAGE; unset → unchanged
-      // behaviour. Best-effort: a failed send must not undo the handoff.
-      const handoffNotice = process.env.AI_HANDOFF_MESSAGE?.trim()
-      if (handoffNotice) {
-        try {
-          await engineSendText({
-            accountId,
-            userId: configOwnerUserId,
-            conversationId,
-            contactId,
-            text: handoffNotice,
-            aiGenerated: true,
-          })
-        } catch (err) {
-          console.warn('[ai auto-reply] handoff notice failed:', err)
-        }
-      }
       return
     }
 
@@ -300,6 +288,98 @@ export async function dispatchInboundToAiReply(
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed:', err)
   }
+}
+
+/**
+ * Stop auto-replying on this thread and give it to a human: pause the bot
+ * (sticky until re-enabled), leave a short internal note, and assign the
+ * configured handoff agent. With none configured it goes to the least busy
+ * agent when AI_HANDOFF_TEAM=true, else to the shared queue, where nobody is
+ * notified. Assigning fires `on_conversation_assigned`, which notifies them.
+ */
+async function handOffToHuman(
+  db: ReturnType<typeof supabaseAdmin>,
+  args: DispatchArgs,
+  config: AiConfig,
+  summaryArgs: { messages: ChatMessage[]; replyCount: number; reason: HandoffReason },
+): Promise<void> {
+  const { accountId, conversationId, contactId, configOwnerUserId } = args
+
+  // Only the run that flips the flag continues: an album arrives as several
+  // simultaneous messages and must not send the notice once per photo.
+  const { data: paused, error } = await db
+    .from('conversations')
+    .update({
+      ai_autoreply_disabled: true,
+      ai_handoff_summary: buildHandoffSummary(summaryArgs),
+    })
+    .eq('id', conversationId)
+    .eq('ai_autoreply_disabled', false)
+    .select('id')
+  if (error) {
+    console.error('[ai auto-reply] handoff update failed:', error)
+    return
+  }
+  if (!paused || paused.length === 0) return
+
+  // Never stomp an existing human assignment.
+  const assignee =
+    config.handoffAgentId ??
+    (process.env.AI_HANDOFF_TEAM === 'true' ? await leastBusyAgent(db, accountId) : null)
+  if (assignee) {
+    await db
+      .from('conversations')
+      .update({ assigned_agent_id: assignee })
+      .eq('id', conversationId)
+      .is('assigned_agent_id', null)
+  }
+
+  // Optional customer-facing notice so the handoff isn't silent. Opt-in per
+  // deployment via AI_HANDOFF_MESSAGE. Best-effort: a failed send must not
+  // undo the handoff.
+  const handoffNotice = process.env.AI_HANDOFF_MESSAGE?.trim()
+  if (!handoffNotice) return
+  try {
+    await engineSendText({
+      accountId,
+      userId: configOwnerUserId,
+      conversationId,
+      contactId,
+      text: handoffNotice,
+      aiGenerated: true,
+    })
+  } catch (err) {
+    console.warn('[ai auto-reply] handoff notice failed:', err)
+  }
+}
+
+/** The member with role `agent` who has the fewest open conversations, or
+ *  null when there is none (the thread then stays in the shared queue). */
+async function leastBusyAgent(
+  db: ReturnType<typeof supabaseAdmin>,
+  accountId: string,
+): Promise<string | null> {
+  const { data: agents, error } = await db
+    .from('profiles')
+    .select('user_id')
+    .eq('account_id', accountId)
+    .eq('account_role', 'agent')
+    .order('user_id')
+  if (error) console.error('[ai auto-reply] could not list agents:', error)
+  if (!agents || agents.length === 0) return null
+
+  const load = new Map<string, number>(agents.map((a) => [a.user_id as string, 0]))
+  const { data: open } = await db
+    .from('conversations')
+    .select('assigned_agent_id')
+    .eq('account_id', accountId)
+    .neq('status', 'closed')
+    .in('assigned_agent_id', [...load.keys()])
+  for (const c of open ?? []) {
+    const id = c.assigned_agent_id as string
+    load.set(id, (load.get(id) ?? 0) + 1)
+  }
+  return [...load].reduce((a, b) => (b[1] < a[1] ? b : a))[0]
 }
 
 /** Demo booking instructions + free slots, or null when the agenda can't be read. */

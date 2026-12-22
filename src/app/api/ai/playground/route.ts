@@ -5,6 +5,7 @@ import { loadAiConfig } from '@/lib/ai/config'
 import { retrieveKnowledge } from '@/lib/ai/knowledge'
 import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
+import { loadDignaosSection } from '@/lib/dignaos/live-data'
 import { latestUserMessage } from '@/lib/ai/query'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
@@ -81,10 +82,12 @@ export async function POST(request: Request) {
       config,
       latestUserMessage(messages),
     )
+    const dignaosSection = await loadDignaosSection(messages)
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
+      extra: dignaosSection ? [dignaosSection] : undefined,
     })
 
     const { text, handoff } = await generateReply({ config, systemPrompt, messages })

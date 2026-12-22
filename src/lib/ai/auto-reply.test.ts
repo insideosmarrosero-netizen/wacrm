@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { AiConfig } from './types'
 
 // Shared, hoisted mock state so the module mocks can close over it.
@@ -16,6 +16,9 @@ const h = vi.hoisted(() => ({
     claim: true as boolean,
     updatePayload: null as Record<string, unknown> | null,
     updates: [] as { payload: Record<string, unknown>; isNull: string[] }[],
+    pausedRows: [{ id: 'conv-1' }] as { id: string }[],
+    agents: [] as { user_id: string }[],
+    openAssigned: [] as { assigned_agent_id: string }[],
     rpcCalls: [] as { name: string; args: unknown }[],
     latestInbound: [] as { message_id: string }[],
   },
@@ -56,10 +59,21 @@ vi.mock('./admin-client', () => ({
         }
         return chain
       }
+      if (table === 'profiles') {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          order: () => Promise.resolve({ data: h.state.agents, error: null }),
+        }
+        return chain
+      }
       // conversations
       return {
         select: () => ({
           eq: () => ({
+            neq: () => ({
+              in: () => Promise.resolve({ data: h.state.openAssigned, error: null }),
+            }),
             maybeSingle: () =>
               Promise.resolve({ data: h.state.conv, error: null }),
           }),
@@ -69,7 +83,10 @@ vi.mock('./admin-client', () => ({
           const record = { payload, isNull: [] as string[] }
           h.state.updates.push(record)
           const result = Promise.resolve({ error: null })
-          const filter = Object.assign(result, {
+          const filter: unknown = Object.assign(result, {
+            eq: () => filter,
+            select: () =>
+              Promise.resolve({ data: h.state.pausedRows, error: null }),
             is: (column: string) => {
               record.isNull.push(column)
               return result
@@ -122,6 +139,9 @@ beforeEach(() => {
   h.state.claim = true
   h.state.updatePayload = null
   h.state.updates = []
+  h.state.pausedRows = [{ id: 'conv-1' }]
+  h.state.agents = []
+  h.state.openAssigned = []
   h.state.rpcCalls = []
   h.state.latestInbound = [{ message_id: 'wamid.inbound-1' }]
   h.loadAiConfig.mockResolvedValue(aiConfig())
@@ -229,14 +249,21 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     expect(h.engineSendText).not.toHaveBeenCalled()
   })
 
-  it('skips when the per-conversation cap is reached', async () => {
+  it('hands off without calling the model when the cap is reached', async () => {
     h.state.conv = {
       assigned_agent_id: null,
       ai_autoreply_disabled: false,
       ai_reply_count: 3,
     }
+    h.loadAiConfig.mockResolvedValue(aiConfig({ handoffAgentId: 'agent-7' }))
     await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
     expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.state.updatePayload).toMatchObject({
+      ai_autoreply_disabled: true,
+      assigned_agent_id: 'agent-7',
+    })
+    expect(h.state.updatePayload?.ai_handoff_summary).toContain('maximum')
   })
 
   it('skips when there is nothing to reply to', async () => {
@@ -346,5 +373,45 @@ describe('dispatchInboundToAiReply — handoff', () => {
     expect(pause?.isNull).toEqual([])
     expect(assign?.payload).toEqual({ assigned_agent_id: 'agent-7' })
     expect(assign?.isNull).toEqual(['assigned_agent_id'])
+  })
+})
+
+describe('dispatchInboundToAiReply — media and customer notice', () => {
+  beforeEach(() => vi.stubEnv('AI_HANDOFF_MESSAGE', 'A person will reply soon.'))
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('hands media to a human, even as the first message, and tells the customer', async () => {
+    h.buildConversationContext.mockResolvedValue([])
+    await dispatchInboundToAiReply({ ...ARGS, inboundIsMedia: true })
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.state.updatePayload).toMatchObject({ ai_autoreply_disabled: true })
+    expect(h.state.updatePayload?.ai_handoff_summary).toContain('photo')
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'A person will reply soon.' }),
+    )
+  })
+
+  it('sends no second notice when another run already handed off', async () => {
+    h.state.pausedRows = []
+    await dispatchInboundToAiReply({ ...ARGS, inboundIsMedia: true })
+    expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('leaves media alone when a human owns the thread or the bot is off', async () => {
+    h.state.conv = { assigned_agent_id: 'a', ai_autoreply_disabled: false, ai_reply_count: 0 }
+    await dispatchInboundToAiReply({ ...ARGS, inboundIsMedia: true })
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false }))
+    await dispatchInboundToAiReply({ ...ARGS, inboundIsMedia: true })
+    expect(h.state.updates).toHaveLength(0)
+    expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('shares handoffs with the least busy agent when AI_HANDOFF_TEAM is on', async () => {
+    vi.stubEnv('AI_HANDOFF_TEAM', 'true')
+    h.state.agents = [{ user_id: 'a1' }, { user_id: 'a2' }]
+    h.state.openAssigned = [{ assigned_agent_id: 'a1' }]
+    await dispatchInboundToAiReply({ ...ARGS, inboundIsMedia: true })
+    expect(h.state.updatePayload).toMatchObject({ assigned_agent_id: 'a2' })
   })
 })

@@ -24,6 +24,17 @@ and polish.
   `message.received` outbound webhook carries a `referral` object. The ad
   tags fire `tag_added` automations, so a per-campaign welcome flow needs
   no code.
+- **AI agent reads DignaOS.** With `DIGNAOS_API_URL` set, every AI reply
+  uses the current services and free appointment times from DignaOS.
+- **Shared AI handoffs.** `AI_HANDOFF_TEAM=true` gives each AI handoff to
+  the agent with the fewest open conversations.
+
+### Changed
+
+- **The AI agent no longer goes quiet.** At the reply cap, or when the
+  customer sends a photo, voice note, video or file, it now hands the
+  conversation to a human instead of silently stopping (applies to every
+  brand).
 
 ## [0.8.1] — 2026-07-10
 
