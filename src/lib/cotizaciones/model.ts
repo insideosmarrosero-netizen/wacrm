@@ -55,6 +55,8 @@ export interface Quote {
   delivery_terms: string | null;
   warranty_terms: string | null;
   import_note: string | null;
+  /** Print the import / regulatory note (sales and regulatory advisory only). */
+  show_import_note?: boolean;
   notes: string | null;
   review_note: string | null;
   created_by: string | null;
@@ -111,7 +113,8 @@ export interface QuoteSettings {
 }
 
 export const DEFAULT_IMPORT_NOTE =
-  "El proceso de importación de equipos emisores de radiación ionizante se realiza conforme a los requisitos de la Subsecretaría de Aplicaciones Nucleares. Los plazos de autorización de dicha entidad son independientes de EBIA y no forman parte de los tiempos de entrega ofrecidos.";
+  "Si esta cotización es para la importación de equipos o para un proceso de asesoría regulatoria, los tiempos que determine el ente regulador no están en manos de EBIA: dependen de los plazos de cumplimiento y de envío de entregables del Ministerio del Ambiente y de la Subsecretaría de Aplicaciones Nucleares. Esos plazos no forman parte de los tiempos de entrega ofrecidos.";
+
 
 export const DEFAULT_SETTINGS: QuoteSettings = {
   validity_days: 30,

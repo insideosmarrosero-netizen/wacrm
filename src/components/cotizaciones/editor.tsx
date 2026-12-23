@@ -9,6 +9,7 @@ import {
   Building2,
   CheckCircle2,
   FileDown,
+  FileSignature,
   Library,
   Plus,
   ReceiptText,
@@ -44,6 +45,7 @@ import {
   type QuoteStatus,
 } from "@/lib/cotizaciones/model";
 import { createInvoiceFromQuote } from "@/lib/facturacion/client";
+import { contractForQuote } from "@/lib/contratos/client";
 import { addToCartera, completeCartera, getCarteraClient, type CarteraClient } from "@/lib/cotizaciones/cartera";
 import { CarteraPicker } from "./cartera-picker";
 import { cn } from "@/lib/utils";
@@ -70,6 +72,7 @@ const QUOTE_FIELDS = [
   "delivery_terms",
   "warranty_terms",
   "import_note",
+  "show_import_note",
   "notes",
 ] as const;
 
@@ -401,6 +404,18 @@ export function CotizacionEditor({ id }: { id: string }) {
     }
   };
 
+  /** Opens the quote's contract, or drafts one from the standard template. */
+  const contract = async () => {
+    if (!quote || !accountId) return;
+    setBusy(true);
+    try {
+      router.push(`/contratos/${await contractForQuote(accountId, quote.id)}`);
+    } catch {
+      toast.error("No se pudo crear el contrato.");
+      setBusy(false);
+    }
+  };
+
   const remove = async () => {
     if (!quote || !confirmDelete()) return;
     const { error: err } = await createClient().from("ops_quotes").delete().eq("id", quote.id);
@@ -671,9 +686,26 @@ export function CotizacionEditor({ id }: { id: string }) {
         <Field label="Observaciones">
           <Textarea rows={2} disabled={ro} value={quote.notes ?? ""} onChange={(e) => set("notes", e.target.value)} />
         </Field>
-        <Field label="Nota de importación (Subsecretaría de Aplicaciones Nucleares)" className="sm:col-span-2">
-          <Textarea rows={3} disabled={ro} value={quote.import_note ?? ""} onChange={(e) => set("import_note", e.target.value)} />
-        </Field>
+        <div className="space-y-2 sm:col-span-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              disabled={ro}
+              checked={quote.show_import_note !== false}
+              onChange={(e) => set("show_import_note", e.target.checked)}
+            />
+            Incluir la nota de plazos regulatorios (venta de equipos y asesoría regulatoria; no va en mantenimiento)
+          </label>
+          {quote.show_import_note !== false && (
+            <Textarea
+              rows={3}
+              aria-label="Nota de plazos regulatorios"
+              disabled={ro}
+              value={quote.import_note ?? ""}
+              onChange={(e) => set("import_note", e.target.value)}
+            />
+          )}
+        </div>
       </section>
 
       {/* Action bar */}
@@ -743,6 +775,11 @@ export function CotizacionEditor({ id }: { id: string }) {
           </>
         )}
         {canSendMessages && (st === "aprobada" || st === "enviada" || st === "aceptada") && (
+          <Button variant="outline" disabled={busy} onClick={contract}>
+            <FileSignature className="size-4" aria-hidden /> Contrato
+          </Button>
+        )}
+        {canSendMessages && (st === "aprobada" || st === "enviada" || st === "aceptada") && (
           <Button variant="outline" disabled={busy} onClick={invoice}>
             <ReceiptText className="size-4" aria-hidden /> Facturar
           </Button>
@@ -779,17 +816,19 @@ export function CotizacionEditor({ id }: { id: string }) {
         open={pickProduct}
         onOpenChange={setPickProduct}
         onPick={(p) => {
-          setLines((ls) => [
-            ...ls,
-            {
-              ...newLine(),
-              product_id: p.id,
-              code: p.code,
-              description: p.description ? `${p.name}\n${p.description}` : p.name,
-              unit_price: Number(p.price),
-              show_images: !isAstra(p.line, p.name),
-            },
-          ]);
+          const added: Line = {
+            ...newLine(),
+            product_id: p.id,
+            code: p.code,
+            description: p.description ? `${p.name}\n${p.description}` : p.name,
+            unit_price: Number(p.price),
+            show_images: !isAstra(p.line, p.name),
+          };
+          const next = [...lines, added];
+          setLines(next);
+          // The regulatory note is for sales and regulatory advisory, not maintenance.
+          const onlyMaintenance = next.every((l) => isMaintenance(l.description, l.code, l === added ? p.line : null));
+          setQuote((q) => (q ? { ...q, show_import_note: !onlyMaintenance } : q));
           setDirty(true);
         }}
       />

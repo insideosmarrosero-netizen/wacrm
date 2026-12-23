@@ -36,6 +36,7 @@ const pageTitles: Record<string, string> = {
   "/oportunidades": "opportunities",
   "/renovaciones": "renewals",
   "/cotizaciones": "quotes",
+  "/contratos": "contracts",
   "/facturacion": "invoicing",
   "/catalogo": "catalog",
   "/meta-ads": "metaAds",
