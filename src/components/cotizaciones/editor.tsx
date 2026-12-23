@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Ban,
+  Building2,
   CheckCircle2,
   FileDown,
   Library,
@@ -29,15 +30,22 @@ import {
   EDITABLE,
   EMAIL_RE,
   isAstra,
+  isMaintenance,
   lineTotal,
+  MODALITIES,
+  MODALITY_LABEL,
+  missingEquipment,
   money,
   totals,
+  type Modality,
   type Product,
   type Quote,
   type QuoteItem,
   type QuoteStatus,
 } from "@/lib/cotizaciones/model";
 import { createInvoiceFromQuote } from "@/lib/facturacion/client";
+import { addToCartera, completeCartera, getCarteraClient, type CarteraClient } from "@/lib/cotizaciones/cartera";
+import { CarteraPicker } from "./cartera-picker";
 import { cn } from "@/lib/utils";
 import { ErrorNote, fieldClass, fmtDate, memberName, useMembers } from "@/components/operaciones/shared";
 import { StatusBadge } from "./lista";
@@ -75,6 +83,10 @@ const newLine = (): Line => ({
   unit_price: 0,
   discount_pct: 0,
   show_images: true,
+  modality: null,
+  equip_brand: null,
+  equip_model: null,
+  equip_serial: null,
 });
 
 export interface ContactHit {
@@ -110,6 +122,7 @@ export function CotizacionEditor({ id }: { id: string }) {
   const [deals, setDeals] = useState<{ id: string; title: string; value: number }[]>([]);
   const [contactLabel, setContactLabel] = useState<string>("");
   const [pickContact, setPickContact] = useState(false);
+  const [pickCartera, setPickCartera] = useState(false);
   const [pickProduct, setPickProduct] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -138,6 +151,10 @@ export function CotizacionEditor({ id }: { id: string }) {
         unit_price: Number(r.unit_price),
         discount_pct: Number(r.discount_pct),
         show_images: r.show_images !== false,
+        modality: r.modality ?? null,
+        equip_brand: r.equip_brand ?? null,
+        equip_model: r.equip_model ?? null,
+        equip_serial: r.equip_serial ?? null,
       })),
     );
     setRemoved([]);
@@ -200,6 +217,52 @@ export function CotizacionEditor({ id }: { id: string }) {
     setDirty(true);
   };
 
+  /** Copies a cartera client's data into the quote (its data wins over what was typed). */
+  const applyCartera = (c: CarteraClient) => {
+    setQuote((q) =>
+      q
+        ? {
+            ...q,
+            ops_account_id: c.id ?? q.ops_account_id,
+            client_name: c.name || q.client_name,
+            client_ruc: c.ruc ?? q.client_ruc,
+            client_email: c.email ?? q.client_email,
+            client_phone: c.phone ?? q.client_phone,
+            client_address: c.address ?? q.client_address,
+            attention: c.attention ?? q.attention,
+            contact_id: q.contact_id ?? c.contact_id,
+          }
+        : q,
+    );
+    setDirty(true);
+  };
+  const pickAccount = async (accId: string | null) => {
+    if (!accId) return set("ops_account_id", null);
+    const c = await getCarteraClient(accId);
+    if (c) applyCartera(c);
+    else set("ops_account_id", accId);
+  };
+  const saveToCartera = async () => {
+    if (!quote || !accountId) return;
+    if (!quote.client_name.trim()) return toast.error("Indica el nombre del cliente.");
+    try {
+      const newId = await addToCartera(accountId, {
+        name: quote.client_name,
+        ruc: quote.client_ruc,
+        email: quote.client_email,
+        phone: quote.client_phone,
+        address: quote.client_address,
+        attention: quote.attention,
+        contact_id: quote.contact_id,
+      });
+      setClients((cl) => [...cl, { id: newId, name: quote.client_name.trim() }].sort((a, b) => a.name.localeCompare(b.name)));
+      set("ops_account_id", newId);
+      toast.success("Cliente guardado en cartera. Guarda la cotización para vincularlo.");
+    } catch {
+      toast.error("No se pudo guardar el cliente en cartera.");
+    }
+  };
+
   /** Persist header + lines. Returns false (and toasts) on any failure. */
   const save = async (silent = false): Promise<boolean> => {
     if (!quote || !accountId || !editable) return true;
@@ -211,6 +274,11 @@ export function CotizacionEditor({ id }: { id: string }) {
     }
     if (quote.client_email && !EMAIL_RE.test(quote.client_email.trim())) {
       toast.error("El correo del cliente no es válido.");
+      return false;
+    }
+    const maint = lines.findIndex((l) => isMaintenance(l.description, l.code) && missingEquipment(l).length > 0);
+    if (maint >= 0) {
+      toast.error(`Ítem ${maint + 1} (mantenimiento): falta ${missingEquipment(lines[maint]).join(", ")} del equipo.`);
       return false;
     }
     setBusy(true);
@@ -246,6 +314,14 @@ export function CotizacionEditor({ id }: { id: string }) {
         unit_price: Number(l.unit_price),
         discount_pct: Math.min(100, Math.max(0, Number(l.discount_pct) || 0)),
         show_images: l.show_images && !isAstra(l.description, l.code),
+        ...(isMaintenance(l.description, l.code)
+          ? {
+              modality: l.modality ?? null,
+              equip_brand: l.equip_brand?.trim() || null,
+              equip_model: l.equip_model?.trim() || null,
+              equip_serial: l.equip_serial?.trim() || null,
+            }
+          : { modality: null, equip_brand: null, equip_model: null, equip_serial: null }),
       };
       const { error: iErr } = l.tmp
         ? await db.from("ops_quote_items").insert({ id: l.id, ...row })
@@ -256,6 +332,15 @@ export function CotizacionEditor({ id }: { id: string }) {
         await load();
         return false;
       }
+    }
+    if (quote.ops_account_id) {
+      await completeCartera(quote.ops_account_id, {
+        ruc: quote.client_ruc,
+        email: quote.client_email,
+        phone: quote.client_phone,
+        address: quote.client_address,
+        attention: quote.attention,
+      }).catch(() => undefined);
     }
     setBusy(false);
     if (!silent) toast.success("Cotización guardada");
@@ -281,12 +366,16 @@ export function CotizacionEditor({ id }: { id: string }) {
     if (!quote) return;
     if (!quote.client_name.trim()) return toast.error("Indica el nombre del cliente.");
     if (!lines.length) return toast.error("Agrega al menos un ítem.");
+    const mi = lines.findIndex((l) => isMaintenance(l.description, l.code) && missingEquipment(l).length > 0);
+    if (mi >= 0) return toast.error(`Ítem ${mi + 1} (mantenimiento): falta ${missingEquipment(lines[mi]).join(", ")} del equipo.`);
     await transition("pendiente_aprobacion", { review_note: null }, "Enviada a aprobación. Osmar recibirá el aviso.");
   };
   const approveDirect = async () => {
     if (!quote) return;
     if (!quote.client_name.trim()) return toast.error("Indica el nombre del cliente.");
     if (!lines.length) return toast.error("Agrega al menos un ítem.");
+    const mi = lines.findIndex((l) => isMaintenance(l.description, l.code) && missingEquipment(l).length > 0);
+    if (mi >= 0) return toast.error(`Ítem ${mi + 1} (mantenimiento): falta ${missingEquipment(lines[mi]).join(", ")} del equipo.`);
     await transition("aprobada", { review_note: null }, "Cotización aprobada");
   };
 
@@ -357,9 +446,14 @@ export function CotizacionEditor({ id }: { id: string }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">Cliente</h3>
           {!ro && (
-            <Button variant="outline" size="sm" onClick={() => setPickContact(true)}>
-              <UserRoundSearch className="size-4" aria-hidden /> {quote.contact_id ? "Cambiar contacto" : "Elegir contacto del CRM"}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => setPickCartera(true)}>
+                <Building2 className="size-4" aria-hidden /> Cliente de cartera
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setPickContact(true)}>
+                <UserRoundSearch className="size-4" aria-hidden /> {quote.contact_id ? "Cambiar contacto" : "Elegir contacto del CRM"}
+              </Button>
+            </div>
           )}
         </div>
         {quote.contact_id && (
@@ -392,12 +486,17 @@ export function CotizacionEditor({ id }: { id: string }) {
             <input className={fieldClass} disabled={ro} value={quote.client_address ?? ""} onChange={(e) => set("client_address", e.target.value)} />
           </Field>
           <Field label="Cliente en cartera">
-            <select className={fieldClass} disabled={ro} value={quote.ops_account_id ?? ""} onChange={(e) => set("ops_account_id", e.target.value || null)}>
+            <select className={fieldClass} disabled={ro} value={quote.ops_account_id ?? ""} onChange={(e) => pickAccount(e.target.value || null)}>
               <option value="">— Ninguno —</option>
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
+            {!ro && !quote.ops_account_id && quote.client_name.trim() && (
+              <button type="button" className="text-xs underline" onClick={saveToCartera}>
+                Guardar este cliente en cartera
+              </button>
+            )}
           </Field>
           <Field label="Oportunidad del embudo">
             <select
@@ -476,6 +575,36 @@ export function CotizacionEditor({ id }: { id: string }) {
                 <span className="text-xs text-muted-foreground">Total</span>
                 <span className="h-9 content-center text-right font-semibold tabular-nums">{money(lineTotal(l), quote.currency)}</span>
               </div>
+              {isMaintenance(l.description, l.code) && (
+                <div className="col-span-12 grid gap-2 rounded-md bg-muted/40 p-2 sm:grid-cols-4">
+                  <Field label="Modalidad *">
+                    <select
+                      className={fieldClass}
+                      disabled={ro}
+                      value={l.modality ?? ""}
+                      onChange={(e) => setLine(l.id, { modality: (e.target.value || null) as Modality | null })}
+                    >
+                      <option value="">— Elegir —</option>
+                      {MODALITIES.map((m) => (
+                        <option key={m} value={m}>{MODALITY_LABEL[m]}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  {l.modality && (
+                    <>
+                      <Field label="Marca *">
+                        <input className={fieldClass} disabled={ro} value={l.equip_brand ?? ""} onChange={(e) => setLine(l.id, { equip_brand: e.target.value })} />
+                      </Field>
+                      <Field label="Modelo *">
+                        <input className={fieldClass} disabled={ro} value={l.equip_model ?? ""} onChange={(e) => setLine(l.id, { equip_model: e.target.value })} />
+                      </Field>
+                      <Field label="Serie *">
+                        <input className={fieldClass} disabled={ro} value={l.equip_serial ?? ""} onChange={(e) => setLine(l.id, { equip_serial: e.target.value })} />
+                      </Field>
+                    </>
+                  )}
+                </div>
+              )}
               {l.product_id && !isAstra(l.description, l.code) && (
                 <label className={cn("col-span-12 flex items-center gap-2 text-xs text-muted-foreground", !ro && "sm:col-span-10")}>
                   <input type="checkbox" disabled={ro} checked={l.show_images} onChange={(e) => setLine(l.id, { show_images: e.target.checked })} />
@@ -625,6 +754,7 @@ export function CotizacionEditor({ id }: { id: string }) {
         )}
       </div>
 
+      <CarteraPicker open={pickCartera} onOpenChange={setPickCartera} onPick={applyCartera} />
       <ContactPicker
         open={pickContact}
         onOpenChange={setPickContact}

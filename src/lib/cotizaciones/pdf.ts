@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { EBIA_LOGO_PNG_BASE64 } from "./logo-data";
-import { isAstra, money, type Quote, type QuoteItem } from "./model";
+import { equipmentText, isAstra, money, type Quote, type QuoteItem } from "./model";
 
 /** Pictures and logo bytes loaded by the server before rendering. */
 export interface QuoteAssets {
@@ -210,7 +210,9 @@ export async function buildQuotePdf(quote: Quote, items: QuoteItem[], assets: Qu
   tableHead();
   items.forEach((it, idx) => {
     const lines = wrap(it.description, font, 8.5, descW);
-    const h = Math.max(1, lines.length) * 11 + 8;
+    const equip = equipmentText(it);
+    const eqLines = equip ? wrap(equip, bold, 8, descW) : [];
+    const h = (Math.max(1, lines.length) + eqLines.length) * 11 + 8;
     if (y - h < M + 40) {
       newPage();
       tableHead();
@@ -218,6 +220,7 @@ export async function buildQuotePdf(quote: Quote, items: QuoteItem[], assets: Qu
     if (idx % 2 === 1) page.drawRectangle({ x: M, y: y - h + 9, width: W, height: h, color: rgb(0.985, 0.985, 0.99) });
     text(it.code ?? "", cols.code + 4, y, { size: 8, color: MUTED });
     lines.forEach((l, i) => text(l, cols.desc, y - i * 11, { size: 8.5 }));
+    eqLines.forEach((l, i) => text(l, cols.desc, y - (lines.length + i) * 11, { size: 8, f: bold, color: PURPLE }));
     right(Number(it.quantity).toLocaleString("es-EC"), cols.qty, y, { size: 8.5 });
     right(money(it.unit_price, cur), cols.price, y, { size: 8.5 });
     right(Number(it.discount_pct) ? `${Number(it.discount_pct)}%` : "-", cols.disc, y, { size: 8.5, color: MUTED });
