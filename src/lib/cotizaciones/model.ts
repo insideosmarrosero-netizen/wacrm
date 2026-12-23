@@ -162,13 +162,15 @@ export type Modality =
   | "radiodiagnostico_medico"
   | "radiodiagnostico_odontologico"
   | "radiodiagnostico_veterinario"
-  | "radiologia_intervencionista";
+  | "radiologia_intervencionista"
+  | "otros_sistemas";
 
 export const MODALITY_LABEL: Record<Modality, string> = {
   radiodiagnostico_medico: "Radiodiagnóstico Médico",
   radiodiagnostico_odontologico: "Radiodiagnóstico Odontológico",
   radiodiagnostico_veterinario: "Radiodiagnóstico Veterinario",
   radiologia_intervencionista: "Radiología Intervencionista",
+  otros_sistemas: "Otros sistemas",
 };
 
 export const MODALITIES = Object.keys(MODALITY_LABEL) as Modality[];
