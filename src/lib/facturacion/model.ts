@@ -118,6 +118,8 @@ export interface Invoice {
   clave_acceso: string | null;
   quote_id: string | null;
   contact_id: string | null;
+  /** Client in the cartera (ops_accounts) this invoice is for. */
+  ops_account_id?: string | null;
   comprador_tipo_id: string;
   comprador_id: string;
   comprador_razon_social: string;

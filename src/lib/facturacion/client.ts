@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { r2 } from "./model";
+import { equipmentText, type QuoteItem } from "@/lib/cotizaciones/model";
 
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Guayaquil" });
 
@@ -46,6 +47,7 @@ export async function createInvoiceFromQuote(accountId: string, quoteId: string)
       account_id: accountId,
       quote_id: quoteId,
       contact_id: q.contact_id,
+      ops_account_id: q.ops_account_id ?? null,
       comprador_tipo_id: tipoIdFor(ruc),
       comprador_id: ruc,
       comprador_razon_social: q.client_name ?? "",
@@ -64,7 +66,9 @@ export async function createInvoiceFromQuote(accountId: string, quoteId: string)
     invoice_id: inv.id,
     position: i,
     codigo: it.code,
-    descripcion: String(it.description).replace(/\s+/g, " ").trim(),
+    descripcion: [String(it.description).replace(/\s+/g, " ").trim(), equipmentText(it as QuoteItem)]
+      .filter(Boolean)
+      .join(" · "),
     cantidad: Number(it.quantity),
     precio_unitario: Number(it.unit_price),
     descuento: r2((Number(it.quantity) * Number(it.unit_price) * Number(it.discount_pct)) / 100),

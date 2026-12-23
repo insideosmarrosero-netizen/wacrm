@@ -10,6 +10,12 @@ export const PHASES: { id: Phase; label: string }[] = [
 export const PHASE_LABEL: Record<Phase, string> = Object.fromEntries(PHASES.map((p) => [p.id, p.label])) as Record<Phase, string>;
 
 export interface OpsAccount {
+  /** Billing data reused by quotes and invoices (cliente de cartera). */
+  ruc?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  attention?: string | null;
   id: string;
   name: string;
   phase: Phase;

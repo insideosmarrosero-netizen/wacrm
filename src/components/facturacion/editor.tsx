@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Ban, FileCode2, FileDown, Library, Plus, RefreshCw, Send, Stamp, Trash2, UserRoundSearch } from "lucide-react";
+import { ArrowLeft, Ban, Building2, FileCode2, FileDown, Library, Plus, RefreshCw, Send, Stamp, Trash2, UserRoundSearch } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -27,6 +27,9 @@ import {
 } from "@/lib/facturacion/model";
 import { cn } from "@/lib/utils";
 import { ContactPicker, ProductPicker } from "@/components/cotizaciones/editor";
+import { CarteraPicker } from "@/components/cotizaciones/cartera-picker";
+import { completeCartera, type CarteraClient } from "@/lib/cotizaciones/cartera";
+import { tipoIdFor } from "@/lib/facturacion/client";
 import { ErrorNote, fieldClass, fmtDate, memberName, useMembers } from "@/components/operaciones/shared";
 import { InvoiceStatusBadge } from "./lista";
 
@@ -34,6 +37,7 @@ type Line = Omit<InvoiceItem, "invoice_id" | "position"> & { tmp?: boolean };
 
 const HEADER_FIELDS = [
   "contact_id",
+  "ops_account_id",
   "comprador_tipo_id",
   "comprador_id",
   "comprador_razon_social",
@@ -92,6 +96,7 @@ export function FacturaEditor({ id }: { id: string }) {
   const [contactLabel, setContactLabel] = useState("");
   const [quoteNumber, setQuoteNumber] = useState<string | null>(null);
   const [pickContact, setPickContact] = useState(false);
+  const [pickCartera, setPickCartera] = useState(false);
   const [pickProduct, setPickProduct] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
 
@@ -240,6 +245,14 @@ export function FacturaEditor({ id }: { id: string }) {
         return false;
       }
     }
+    if (inv.ops_account_id && inv.comprador_tipo_id !== "07") {
+      await completeCartera(inv.ops_account_id, {
+        ruc: inv.comprador_id,
+        email: inv.comprador_email,
+        phone: inv.comprador_telefono,
+        address: inv.comprador_direccion,
+      }).catch(() => undefined);
+    }
     setBusy(null);
     if (!silent) toast.success("Factura guardada");
     await load();
@@ -373,9 +386,14 @@ export function FacturaEditor({ id }: { id: string }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">Cliente</h3>
           {!ro && (
-            <Button variant="outline" size="sm" onClick={() => setPickContact(true)}>
-              <UserRoundSearch className="size-4" aria-hidden /> {inv.contact_id ? "Cambiar contacto" : "Elegir contacto del CRM"}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => setPickCartera(true)}>
+                <Building2 className="size-4" aria-hidden /> Cliente de cartera
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setPickContact(true)}>
+                <UserRoundSearch className="size-4" aria-hidden /> {inv.contact_id ? "Cambiar contacto" : "Elegir contacto del CRM"}
+              </Button>
+            </div>
           )}
         </div>
         {inv.contact_id && (
@@ -599,6 +617,27 @@ export function FacturaEditor({ id }: { id: string }) {
         )}
       </div>
 
+      <CarteraPicker
+        open={pickCartera}
+        onOpenChange={setPickCartera}
+        onPick={(c: CarteraClient) => {
+          setInv((q) =>
+            q
+              ? {
+                  ...q,
+                  ops_account_id: c.id ?? q.ops_account_id ?? null,
+                  contact_id: q.contact_id ?? c.contact_id,
+                  ...(c.ruc ? { comprador_id: c.ruc.replace(/\s/g, ""), comprador_tipo_id: tipoIdFor(c.ruc) } : {}),
+                  comprador_razon_social: c.name || q.comprador_razon_social,
+                  comprador_email: c.email ?? q.comprador_email,
+                  comprador_telefono: c.phone ?? q.comprador_telefono,
+                  comprador_direccion: c.address ?? q.comprador_direccion,
+                }
+              : q,
+          );
+          setDirty(true);
+        }}
+      />
       <ContactPicker
         open={pickContact}
         onOpenChange={setPickContact}
