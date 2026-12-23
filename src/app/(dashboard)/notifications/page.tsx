@@ -22,6 +22,9 @@ const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   quote_approved: FileCheck2,
   quote_returned: FileWarning,
   site_lead: Globe,
+  contract_pending_approval: FileClock,
+  contract_approved: FileCheck2,
+  contract_returned: FileWarning,
 };
 
 export default function NotificationsPage() {

@@ -275,7 +275,7 @@ export async function buildQuotePdf(quote: Quote, items: QuoteItem[], assets: Qu
     ["Forma de pago", quote.payment_terms],
     ["Tiempo de entrega", quote.delivery_terms],
     ["Garantía", quote.warranty_terms],
-    ["Importación", quote.import_note],
+    ["Plazos regulatorios", quote.show_import_note === false ? null : quote.import_note],
     ["Observaciones", quote.notes],
   ];
   const present = conditions.filter((c): c is [string, string] => !!c[1]?.trim());
