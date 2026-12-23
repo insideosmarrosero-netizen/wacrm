@@ -17,6 +17,10 @@ and polish.
 
 ### Added
 
+- **Meta Ads in the Salud Digna CRM.** See campaigns and 30-day totals,
+  pause, activate and schedule them, straight through Meta's Marketing API.
+  Needs migration 070 and `META_ADS_ACCOUNT_ID` / `META_ADS_ACCESS_TOKEN`;
+  setup in `docs/meta-ads.md`. EBIA keeps using Make.
 - **Click-to-WhatsApp ad attribution.** When a chat is opened from a
   Facebook / Instagram ad, the `referral` Meta sends on the first message
   (ad id, headline, URL, `ctwa_clid`) is stored in `ad_referrals`, the
@@ -24,10 +28,6 @@ and polish.
   `message.received` outbound webhook carries a `referral` object. The ad
   tags fire `tag_added` automations, so a per-campaign welcome flow needs
   no code.
-- **Meta Ads in the Salud Digna CRM.** See campaigns and 30-day totals,
-  pause, activate and schedule them, straight through Meta's Marketing API.
-  Needs migration 070 and `META_ADS_ACCOUNT_ID` / `META_ADS_ACCESS_TOKEN`;
-  setup in `docs/meta-ads.md`. EBIA keeps using Make.
 
 ## [0.8.1] — 2026-07-10
 
