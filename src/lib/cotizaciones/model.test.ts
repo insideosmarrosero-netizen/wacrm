@@ -63,3 +63,12 @@ describe("mantenimiento", () => {
     expect(equipmentText(it)).toBe("Modalidad: Radiodiagnóstico Odontológico · Marca: Carestream · Modelo: CS 2200 · Serie: AB123");
   });
 });
+
+describe("otros sistemas", () => {
+  it("también pide marca, modelo y serie", () => {
+    expect(missingEquipment({ modality: "otros_sistemas", equip_brand: "", equip_model: "", equip_serial: "" })).toEqual(["marca", "modelo", "serie"]);
+    expect(equipmentText({ modality: "otros_sistemas", equip_brand: "Chison", equip_model: "Q5", equip_serial: "X1" })).toBe(
+      "Modalidad: Otros sistemas · Marca: Chison · Modelo: Q5 · Serie: X1",
+    );
+  });
+});
