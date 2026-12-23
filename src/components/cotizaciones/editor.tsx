@@ -45,7 +45,7 @@ import {
   type QuoteStatus,
 } from "@/lib/cotizaciones/model";
 import { createInvoiceFromQuote } from "@/lib/facturacion/client";
-import { contractForQuote } from "@/lib/contratos/client";
+import { ContractBlocked, contractForQuote } from "@/lib/contratos/client";
 import { addToCartera, completeCartera, getCarteraClient, type CarteraClient } from "@/lib/cotizaciones/cartera";
 import { CarteraPicker } from "./cartera-picker";
 import { cn } from "@/lib/utils";
@@ -410,8 +410,8 @@ export function CotizacionEditor({ id }: { id: string }) {
     setBusy(true);
     try {
       router.push(`/contratos/${await contractForQuote(accountId, quote.id)}`);
-    } catch {
-      toast.error("No se pudo crear el contrato.");
+    } catch (err) {
+      toast.error(err instanceof ContractBlocked ? err.message : "No se pudo crear el contrato.");
       setBusy(false);
     }
   };

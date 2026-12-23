@@ -2,7 +2,10 @@
 
 import { createClient } from "@/lib/supabase/client";
 import type { Quote, QuoteItem } from "@/lib/cotizaciones/model";
-import { DEFAULT_CONTRACT_SETTINGS, contractFromQuote, type ContractSettings } from "./model";
+import { DEFAULT_CONTRACT_SETTINGS, KIND_LABEL, contractFromQuote, templateApproval, type ContractSettings } from "./model";
+
+/** A contract that cannot be created yet, with a message to show as is. */
+export class ContractBlocked extends Error {}
 
 export async function loadContractSettings(accountId: string): Promise<ContractSettings> {
   const { data } = await createClient().from("ops_contract_settings").select("*").eq("account_id", accountId).maybeSingle();
@@ -34,6 +37,11 @@ export async function contractForQuote(accountId: string, quoteId: string): Prom
     ? await db.from("ops_accounts").select("ruc, email, phone, address, attention, city").eq("id", quote.ops_account_id).maybeSingle()
     : { data: null };
   const row = contractFromQuote(quote, (items ?? []) as QuoteItem[], settings, acc);
+  if (!templateApproval(settings, row.kind).at) {
+    throw new ContractBlocked(
+      `La plantilla de ${KIND_LABEL[row.kind].toLowerCase()} aún no tiene la aprobación del revisor legal. Pídele que la apruebe en Contratos › Plantillas.`,
+    );
+  }
   const { data, error } = await db
     .from("ops_contracts")
     .insert({ account_id: accountId, ...row })

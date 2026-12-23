@@ -21,6 +21,7 @@ import {
   type ContractKind,
   type ContractStatus,
   type EquipmentRow,
+  templateApproval,
 } from "@/lib/contratos/model";
 import { loadContractSettings } from "@/lib/contratos/client";
 import { cn } from "@/lib/utils";
@@ -158,6 +159,7 @@ export function ContratoEditor({ id }: { id: string }) {
     const s = await loadContractSettings(accountId);
     const tpl = c.kind === "venta" ? s.sale_template : s.maintenance_template;
     if (!tpl) return toast.error("No hay plantilla guardada para este tipo de contrato.");
+    if (!templateApproval(s, c.kind).at) return toast.error("Esa plantilla aún no tiene la aprobación del revisor legal.");
     set("body", tpl);
   };
 

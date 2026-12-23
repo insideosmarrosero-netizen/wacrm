@@ -43,7 +43,7 @@ const FILTERS: { id: "todos" | ContractStatus; label: string }[] = [
 ];
 
 export function ContratosLista() {
-  const { accountId, isOwner } = useAuth();
+  const { accountId } = useAuth();
   const members = useMembers();
   const [rows, setRows] = useState<Contract[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +98,7 @@ export function ContratosLista() {
             aria-label="Buscar contratos"
           />
         </div>
-        {isOwner && <TemplatesButton />}
+        <TemplatesButton />
       </div>
       <p className="text-xs text-muted-foreground">
         Para crear un contrato, abre una cotización aprobada y usa «Contrato».

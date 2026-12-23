@@ -86,6 +86,19 @@ export interface ContractSettings {
   maintenance_needs_approval: boolean;
   maintenance_template: string | null;
   sale_template: string | null;
+  /** Member who must approve each template before it can be used. */
+  legal_reviewer_id?: string | null;
+  maintenance_template_approved_by?: string | null;
+  maintenance_template_approved_at?: string | null;
+  sale_template_approved_by?: string | null;
+  sale_template_approved_at?: string | null;
+}
+
+/** When the template of a kind was approved by the legal reviewer, or null. */
+export function templateApproval(s: ContractSettings, kind: ContractKind): { by: string | null; at: string | null } {
+  return kind === "venta"
+    ? { by: s.sale_template_approved_by ?? null, at: s.sale_template_approved_at ?? null }
+    : { by: s.maintenance_template_approved_by ?? null, at: s.maintenance_template_approved_at ?? null };
 }
 
 export const DEFAULT_CONTRACT_SETTINGS: ContractSettings = {
