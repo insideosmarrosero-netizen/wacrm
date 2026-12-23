@@ -1,10 +1,13 @@
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { SOURCES } from '@/lib/operaciones/integraciones'
 import type { CampaignAction } from '@/lib/operaciones/meta-ads'
+import { META_ADS } from '@/lib/operaciones/meta-ads-config'
+import { graphCampaigns, graphSetStatus } from '@/lib/operaciones/meta-ads-graph'
 
 /**
- * Server side of Meta Ads (EBIA). Both scenarios live in EBIA's Make team
- * and use the Facebook connection that already has ads_management:
+ * Server side of Meta Ads. Salud Digna talks to Meta directly
+ * (meta-ads-graph). EBIA goes through two scenarios in its Make team, which
+ * use the Facebook connection that already has ads_management:
  *  - SOURCES.meta_campanas lists the campaigns of "EBIA Publicidad";
  *  - SET_STATUS_SCENARIO_ID ("Pausar o activar campaña (CRM)") changes one
  *    campaign to ACTIVE or PAUSED. Its filter refuses anything else.
@@ -57,8 +60,12 @@ export async function runMakeScenario(scenarioId: number, data: Record<string, u
 
 export type CampaignSummary = { id: string; name: string; effective_status: string }
 
-/** Campaigns of EBIA Publicidad, by id. */
+/** Campaigns of this CRM's ad account, by id. */
 export async function listCampaigns(): Promise<{ ok: true; campaigns: Map<string, CampaignSummary> } | { ok: false; error: string; status: number }> {
+  if (META_ADS.provider === 'graph') {
+    const g = await graphCampaigns()
+    return g.ok ? { ok: true, campaigns: new Map(g.campaigns.map((c) => [c.id, c])) } : g
+  }
   const r = await runMakeScenario(SOURCES.meta_campanas.scenarioId, {})
   if (!r.ok) return r
   const raw = Array.isArray(r.outputs?.campanas) ? (r.outputs!.campanas as Record<string, unknown>[]) : []
@@ -84,7 +91,7 @@ export interface ChangeRequest {
 
 export type ChangeResult = { ok: true; campaignName: string } | { ok: false; error: string; status: number }
 
-/** Checks the campaign belongs to the ad account, runs Make, logs the outcome. */
+/** Checks the campaign belongs to the ad account, changes it, logs the outcome. */
 export async function changeCampaignStatus(req: ChangeRequest): Promise<ChangeResult> {
   let campaigns = req.campaigns
   if (!campaigns) {
@@ -97,18 +104,21 @@ export async function changeCampaignStatus(req: ChangeRequest): Promise<ChangeRe
   }
   const found = campaigns.get(req.campaignId)
   if (!found) {
-    const error = 'La campaña no pertenece a la cuenta EBIA Publicidad o ya no existe.'
+    const error = `La campaña no pertenece a la cuenta ${META_ADS.account} o ya no existe.`
     await writeLog(req, req.campaignName ?? null, false, error)
     return { ok: false, error, status: 404 }
   }
-  const r = await runMakeScenario(SET_STATUS_SCENARIO_ID, { campaign_id: req.campaignId, estado: req.action })
-  const result: ChangeResult = !r.ok
-    ? r
-    : r.outputs?.ok === true
-      ? { ok: true, campaignName: found.name }
-      : { ok: false, status: 502, error: 'Meta no confirmó el cambio.' }
+  const r = await setStatus(req.campaignId, req.action)
+  const result: ChangeResult = r.ok ? { ok: true, campaignName: found.name } : r
   await writeLog(req, found.name, result.ok, result.ok ? null : result.error)
   return result
+}
+
+async function setStatus(campaignId: string, action: CampaignAction): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+  if (META_ADS.provider === 'graph') return graphSetStatus(campaignId, action)
+  const r = await runMakeScenario(SET_STATUS_SCENARIO_ID, { campaign_id: campaignId, estado: action })
+  if (!r.ok) return r
+  return r.outputs?.ok === true ? { ok: true } : { ok: false, status: 502, error: 'Meta no confirmó el cambio.' }
 }
 
 async function writeLog(req: ChangeRequest, name: string | null, ok: boolean, error: string | null) {

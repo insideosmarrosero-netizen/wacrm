@@ -34,8 +34,8 @@ export async function GET(request: Request) {
   const tickAt = new Date()
   after(() => runDueTimeBasedAutomations(tickAt))
 
-  // EBIA: scheduled pause/activate of Meta Ads campaigns (via Make).
-  if (OPS_ENABLED) after(() => runDueMetaAdsSchedules())
+  // Scheduled pause/activate of Meta Ads campaigns.
+  after(() => runDueMetaAdsSchedules())
 
   // EBIA: ASTRA PACS stage e-mails (reminder, after demo, first contact, implementation).
   if (OPS_ENABLED) after(() => runDueAstraEmails())

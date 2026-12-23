@@ -1,7 +1,7 @@
 /**
- * Meta Ads (EBIA): helpers shared by the page and the server for pausing,
- * activating and scheduling campaigns of the "EBIA Publicidad" ad account.
- * The changes themselves run through a Make scenario (see meta-ads-server).
+ * Meta Ads: helpers shared by the page and the server for pausing,
+ * activating and scheduling campaigns of this CRM's ad account (see
+ * meta-ads-config). The changes themselves run in meta-ads-server.
  */
 
 export type CampaignAction = "ACTIVE" | "PAUSED";

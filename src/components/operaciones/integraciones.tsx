@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarDays, ExternalLink, FileText, Mail, Megaphone, RefreshCw, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CALENDARS, decodeEntities, htmlToText, safeUrl, type SourceKey } from "@/lib/operaciones/integraciones";
+import { META_ADS } from "@/lib/operaciones/meta-ads-config";
 import { cn } from "@/lib/utils";
 import { ErrorNote, fieldClass, fmtDate } from "./shared";
 
@@ -12,22 +13,25 @@ type State = { loading: boolean; error: string | null; outputs: Outputs; at: str
 
 const IDLE: State = { loading: false, error: null, outputs: null, at: null };
 
-/** Fetches one source from the CRM server, which runs the Make scenario. */
-function useSource(fuente: SourceKey, params: Record<string, string> = {}) {
+const OPS_API = "/api/operaciones/integraciones";
+const META_API = META_ADS.provider === "graph" ? "/api/meta-ads/datos" : OPS_API;
+
+/** Fetches one source from the CRM server (a Make scenario, or Meta itself). */
+function useSource(fuente: SourceKey, params: Record<string, string> = {}, api = OPS_API) {
   const [state, setState] = useState<State>(IDLE);
   const key = JSON.stringify(params);
   const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
       const qs = new URLSearchParams({ fuente, ...JSON.parse(key) });
-      const res = await fetch(`/api/operaciones/integraciones?${qs}`, { cache: "no-store" });
+      const res = await fetch(`${api}?${qs}`, { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || `Error ${res.status}`);
       setState({ loading: false, error: null, outputs: body.outputs ?? null, at: body.consultado ?? null });
     } catch (e) {
       setState({ loading: false, error: e instanceof Error ? e.message : String(e), outputs: null, at: null });
     }
-  }, [fuente, key]);
+  }, [fuente, key, api]);
   useEffect(() => {
     load();
   }, [load]);
@@ -204,8 +208,8 @@ export function MetaPanel({
   /** Receives the campaign list each time it loads. */
   onCampaigns?: (campaigns: MetaCampaign[]) => void;
 }) {
-  const c = useSource("meta_campanas");
-  const k = useSource("meta_kpis");
+  const c = useSource("meta_campanas", {}, META_API);
+  const k = useSource("meta_kpis", {}, META_API);
   const camps = arr(c.outputs, "campanas");
   const campsKey = JSON.stringify(camps.map((x) => [x.id, x.name, x.effective_status]));
   useEffect(() => {
@@ -248,7 +252,7 @@ export function MetaPanel({
       {k.outputs && k.outputs.datos_disponibles === false && (
         <p className="mb-3 text-xs text-muted-foreground">Sin actividad publicitaria en los últimos 30 días.</p>
       )}
-      {k.error && <p className="mb-3 text-xs text-red-600">{k.error}</p>}
+      {k.error && k.error !== c.error && <p className="mb-3 text-xs text-red-600">{k.error}</p>}
       {camps.length ? (
         <ul className="divide-y divide-border">
           {camps.map((x) => (
