@@ -16,6 +16,7 @@ import {
 import { cn } from "@/lib/utils";
 import { ErrorNote, fieldClass, fmtDate, memberName, useMembers } from "@/components/operaciones/shared";
 import { TemplatesButton } from "./plantillas";
+import { UploadContractButton } from "./subir";
 
 const TONE_CLASS: Record<string, string> = {
   muted: "bg-muted text-muted-foreground",
@@ -43,7 +44,7 @@ const FILTERS: { id: "todos" | ContractStatus; label: string }[] = [
 ];
 
 export function ContratosLista() {
-  const { accountId, isOwner } = useAuth();
+  const { accountId, isOwner, canSendMessages } = useAuth();
   const members = useMembers();
   const [rows, setRows] = useState<Contract[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,10 +99,11 @@ export function ContratosLista() {
             aria-label="Buscar contratos"
           />
         </div>
+        {canSendMessages && <UploadContractButton />}
         {isOwner && <TemplatesButton />}
       </div>
       <p className="text-xs text-muted-foreground">
-        Para crear un contrato, abre una cotización aprobada y usa «Contrato».
+        Para crear un contrato, abre una cotización aprobada y usa «Contrato», o sube uno ya redactado en PDF.
       </p>
 
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filtrar por estado">
@@ -159,7 +161,7 @@ export function ContratosLista() {
                   <td className="hidden px-3 py-2 sm:table-cell">{KIND_LABEL[r.kind]}</td>
                   <td className="hidden px-3 py-2 md:table-cell">{memberName(members, r.created_by)}</td>
                   <td className="hidden px-3 py-2 sm:table-cell">{fmtDate(r.created_at)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{contractMoney(r.subtotal, r.currency)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{Number(r.subtotal) > 0 ? contractMoney(r.subtotal, r.currency) : "—"}</td>
                   <td className="px-3 py-2">
                     <ContractStatusBadge status={r.status} />
                   </td>

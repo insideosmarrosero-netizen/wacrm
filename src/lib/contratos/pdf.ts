@@ -26,7 +26,27 @@ export interface ContractSigner {
   title: string | null;
 }
 
-export async function buildContractPdf(c: Contract, ctx: ContractContext = {}, signer: ContractSigner = { name: null, title: null }): Promise<Uint8Array> {
+/** Where a signature goes: page index and rectangle in PDF points. */
+export interface SignatureBox {
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface SignatureBoxes {
+  client: SignatureBox;
+  issuer: SignatureBox;
+}
+
+/** `onSignatures` receives the space above each signature line; asking for it makes that space taller. */
+export async function buildContractPdf(
+  c: Contract,
+  ctx: ContractContext = {},
+  signer: ContractSigner = { name: null, title: null },
+  onSignatures?: (boxes: SignatureBoxes) => void,
+): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`${c.number} · ${c.client_name || "Contrato"}`);
   doc.setAuthor(ISSUER.name);
@@ -109,9 +129,12 @@ export async function buildContractPdf(c: Contract, ctx: ContractContext = {}, s
   };
 
   const signatures = () => {
-    ensure(110);
-    y -= 40;
+    const room = onSignatures ? 66 : 40;
+    ensure(room + 70);
+    y -= room;
     const half = (W - 30) / 2;
+    const box = (x: number): SignatureBox => ({ page: pages.length - 1, x, y: y + 3, width: half, height: room - 10 });
+    onSignatures?.({ client: box(M), issuer: box(M + half + 30) });
     const col = (x: number, who: string, party: string, name: string, role: string) => {
       page.drawLine({ start: { x, y }, end: { x: x + half, y }, thickness: 0.6, color: INK });
       text(who, x, y - 13, { size: 8.5, f: bold });

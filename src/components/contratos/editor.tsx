@@ -25,6 +25,7 @@ import {
 import { loadContractSettings } from "@/lib/contratos/client";
 import { cn } from "@/lib/utils";
 import { ErrorNote, fieldClass, fmtDate, memberName, useMembers } from "@/components/operaciones/shared";
+import { FirmaPanel } from "./firma-panel";
 import { ContractStatusBadge } from "./lista";
 
 const FIELDS = [
@@ -175,6 +176,7 @@ export function ContratoEditor({ id }: { id: string }) {
   const ro = !editable;
   const total = c.equipment.reduce((s, r) => s + (Number(r.value) || 0), 0);
   const unitLabel = c.kind === "venta" ? "Cantidad" : "Visitas";
+  const external = !!c.external_pdf_path;
 
   return (
     <div className="space-y-5 pb-24">
@@ -212,6 +214,8 @@ export function ContratoEditor({ id }: { id: string }) {
         <p className="text-xs text-muted-foreground">Este contrato necesita la aprobación del propietario antes de enviarse al cliente.</p>
       )}
 
+      <FirmaPanel contract={c} canWrite={canWrite} onChange={load} />
+
       <section className="space-y-3 rounded-xl border p-4">
         <h3 className="font-semibold">Cliente (Contratante)</h3>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -248,6 +252,12 @@ export function ContratoEditor({ id }: { id: string }) {
         </div>
       </section>
 
+      {external ? (
+        <p className="rounded-xl border bg-muted/40 p-3 text-sm text-muted-foreground">
+          Este contrato se subió en PDF: sus cláusulas y valores están en el archivo. Para cambiarlos, sube una versión nueva como otro contrato.
+        </p>
+      ) : (
+        <>
       <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-4">
         <h3 className="font-semibold sm:col-span-4">Condiciones</h3>
         <Field label="Tipo de contrato">
@@ -354,6 +364,8 @@ export function ContratoEditor({ id }: { id: string }) {
           </ul>
         </details>
       </section>
+        </>
+      )}
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <a href={`/api/contratos/${c.id}/pdf`} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline" })}>
@@ -406,8 +418,15 @@ export function ContratoEditor({ id }: { id: string }) {
           </Button>
         )}
         {canWrite && (st === "aprobado" || st === "enviado") && (
-          <Button disabled={busy} onClick={() => transition("firmado", {}, "¡Contrato firmado!")}>
-            <FileSignature className="size-4" aria-hidden /> Marcar firmado
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              window.confirm("¿Marcar como firmado fuera del CRM? Si hay un enlace de firma abierto, se anula.") &&
+              transition("firmado", {}, "¡Contrato firmado!")
+            }
+          >
+            <FileSignature className="size-4" aria-hidden /> Marcar firmado en papel
           </Button>
         )}
         {canWrite && (st === "pendiente_aprobacion" || st === "aprobado" || st === "enviado") && (

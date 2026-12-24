@@ -3,6 +3,8 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { OPS_ENABLED } from '@/lib/operaciones/cartera'
 import { buildContractPdf } from '@/lib/contratos/pdf'
 import { loadContract } from '@/lib/contratos/server'
+import { downloadPdf } from '@/lib/contratos/firma'
+import { supabaseAdmin } from '@/lib/automations/admin-client'
 
 /** GET /api/contratos/:id/pdf — the contract, ready to print and sign. */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -17,7 +19,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   try {
     const found = await loadContract(ctx.supabase, ctx.accountId, id)
     if (!found) return NextResponse.json({ error: 'Contrato no encontrado.' }, { status: 404 })
-    const pdf = await buildContractPdf(found.contract, { quoteNumber: found.quoteNumber }, found.signer)
+    const pdf = found.contract.external_pdf_path
+      ? await downloadPdf(supabaseAdmin(), ctx.accountId, found.contract.external_pdf_path)
+      : await buildContractPdf(found.contract, { quoteNumber: found.quoteNumber }, found.signer)
     const c = found.contract
     const draft = c.status === 'borrador' || c.status === 'pendiente_aprobacion'
     const name = `${c.number}${draft ? '-borrador' : ''}.pdf`
