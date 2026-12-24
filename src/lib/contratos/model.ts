@@ -77,6 +77,8 @@ export interface Contract {
   sent_at: string | null;
   signed_at: string | null;
   created_at: string;
+  /** Set when the contract is an uploaded PDF: there are no clauses to edit. */
+  external_pdf_path?: string | null;
 }
 
 export interface ContractSettings {
@@ -199,6 +201,7 @@ export function fillLine(line: string, values: Record<string, string>): string {
 export function contractProblems(c: Contract): string[] {
   const out: string[] = [];
   if (!c.client_name.trim()) out.push("la razón social del cliente");
+  if (c.external_pdf_path) return out;
   if (!c.client_ruc?.trim()) out.push("el RUC del cliente");
   if (!c.client_legal_rep?.trim()) out.push("el representante legal");
   if (!(Number(c.subtotal) > 0)) out.push("el precio");
