@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, lineTotal, totals } from "./model";
+import { addDays, equipmentText, isMaintenance, lineTotal, missingEquipment, totals } from "./model";
 import { parsePrice, parseProductsCsv } from "./csv";
 
 describe("quote arithmetic", () => {
@@ -43,5 +43,32 @@ describe("catalogue CSV", () => {
     expect(parsePrice("$ 1.234,56")).toBe(1234.56);
     expect(parsePrice("1234.5")).toBe(1234.5);
     expect(parsePrice("-")).toBeNull();
+  });
+});
+
+describe("mantenimiento", () => {
+  it("detecta líneas de mantenimiento", () => {
+    expect(isMaintenance("Visita de Mantenimiento Preventiva RX")).toBe(true);
+    expect(isMaintenance("Equipo de rayos X portátil", null)).toBe(false);
+  });
+  it("pide y muestra los datos del equipo", () => {
+    expect(missingEquipment({ modality: null, equip_brand: "", equip_model: null, equip_serial: null })).toEqual([
+      "modalidad",
+      "marca",
+      "modelo",
+      "serie",
+    ]);
+    const it = { modality: "radiodiagnostico_odontologico" as const, equip_brand: "Carestream", equip_model: "CS 2200", equip_serial: "AB123" };
+    expect(missingEquipment(it)).toEqual([]);
+    expect(equipmentText(it)).toBe("Modalidad: Radiodiagnóstico Odontológico · Marca: Carestream · Modelo: CS 2200 · Serie: AB123");
+  });
+});
+
+describe("otros sistemas", () => {
+  it("también pide marca, modelo y serie", () => {
+    expect(missingEquipment({ modality: "otros_sistemas", equip_brand: "", equip_model: "", equip_serial: "" })).toEqual(["marca", "modelo", "serie"]);
+    expect(equipmentText({ modality: "otros_sistemas", equip_brand: "Chison", equip_model: "Q5", equip_serial: "X1" })).toBe(
+      "Modalidad: Otros sistemas · Marca: Chison · Modelo: Q5 · Serie: X1",
+    );
   });
 });

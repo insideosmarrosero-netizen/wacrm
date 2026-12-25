@@ -55,6 +55,8 @@ export interface Quote {
   delivery_terms: string | null;
   warranty_terms: string | null;
   import_note: string | null;
+  /** Print the import / regulatory note (sales and regulatory advisory only). */
+  show_import_note?: boolean;
   notes: string | null;
   review_note: string | null;
   created_by: string | null;
@@ -78,6 +80,11 @@ export interface QuoteItem {
   line_total: number;
   /** Print the catalogue pictures under this line (never for ASTRA). */
   show_images: boolean;
+  /** Equipment serviced, on maintenance lines (see isMaintenance). */
+  modality?: Modality | null;
+  equip_brand?: string | null;
+  equip_model?: string | null;
+  equip_serial?: string | null;
 }
 
 export interface Product {
@@ -106,7 +113,8 @@ export interface QuoteSettings {
 }
 
 export const DEFAULT_IMPORT_NOTE =
-  "El proceso de importación de equipos emisores de radiación ionizante se realiza conforme a los requisitos de la Subsecretaría de Aplicaciones Nucleares. Los plazos de autorización de dicha entidad son independientes de EBIA y no forman parte de los tiempos de entrega ofrecidos.";
+  "Si esta cotización es para la importación de equipos o para un proceso de asesoría regulatoria, los tiempos que determine el ente regulador no están en manos de EBIA: dependen de los plazos de cumplimiento y de envío de entregables del Ministerio del Ambiente y de la Subsecretaría de Aplicaciones Nucleares. Esos plazos no forman parte de los tiempos de entrega ofrecidos.";
+
 
 export const DEFAULT_SETTINGS: QuoteSettings = {
   validity_days: 30,
@@ -151,4 +159,49 @@ export const MAX_PRODUCT_IMAGES = 6;
 /** ASTRA is software: its quotes never carry equipment pictures. */
 export function isAstra(...texts: (string | null | undefined)[]): boolean {
   return texts.some((t) => !!t && /astra/i.test(t));
+}
+
+export type Modality =
+  | "radiodiagnostico_medico"
+  | "radiodiagnostico_odontologico"
+  | "radiodiagnostico_veterinario"
+  | "radiologia_intervencionista"
+  | "otros_sistemas";
+
+export const MODALITY_LABEL: Record<Modality, string> = {
+  radiodiagnostico_medico: "Radiodiagnóstico Médico",
+  radiodiagnostico_odontologico: "Radiodiagnóstico Odontológico",
+  radiodiagnostico_veterinario: "Radiodiagnóstico Veterinario",
+  radiologia_intervencionista: "Radiología Intervencionista",
+  otros_sistemas: "Otros sistemas",
+};
+
+export const MODALITIES = Object.keys(MODALITY_LABEL) as Modality[];
+
+/** A maintenance service line: its catalogue line or its text says "mantenimiento". */
+export function isMaintenance(...texts: (string | null | undefined)[]): boolean {
+  return texts.some((t) => !!t && /mantenimiento/i.test(t.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+}
+
+type Equip = Pick<QuoteItem, "modality" | "equip_brand" | "equip_model" | "equip_serial">;
+
+/** What is still missing on a maintenance line, as field labels. */
+export function missingEquipment(i: Equip): string[] {
+  const out: string[] = [];
+  if (!i.modality) out.push("modalidad");
+  if (!i.equip_brand?.trim()) out.push("marca");
+  if (!i.equip_model?.trim()) out.push("modelo");
+  if (!i.equip_serial?.trim()) out.push("serie");
+  return out;
+}
+
+/** "Modalidad: … · Marca: … · Modelo: … · Serie: …", or "" when nothing was given. */
+export function equipmentText(i: Equip): string {
+  const parts = [
+    i.modality ? `Modalidad: ${MODALITY_LABEL[i.modality] ?? i.modality}` : null,
+    i.equip_brand?.trim() ? `Marca: ${i.equip_brand.trim()}` : null,
+    i.equip_model?.trim() ? `Modelo: ${i.equip_model.trim()}` : null,
+    i.equip_serial?.trim() ? `Serie: ${i.equip_serial.trim()}` : null,
+  ].filter(Boolean);
+  return parts.join(" · ");
 }

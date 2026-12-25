@@ -25,6 +25,11 @@ const EMPTY: Omit<OpsAccount, "id" | "updated_at"> = {
   renewal_kind: null,
   notes: null,
   excluded: false,
+  ruc: null,
+  email: null,
+  phone: null,
+  address: null,
+  attention: null,
 };
 
 const MODULE_OPTIONS = ["ASTRA PACS", "RX humano", "RX veterinario", "Medios de contraste", "Mantenimiento"];
@@ -64,6 +69,11 @@ function AccountDialog({
       renewal_kind: form.renewal_kind?.trim() || null,
       notes: form.notes?.trim() || null,
       excluded: form.excluded,
+      ruc: form.ruc?.trim() || null,
+      email: form.email?.trim() || null,
+      phone: form.phone?.trim() || null,
+      address: form.address?.trim() || null,
+      attention: form.attention?.trim() || null,
     };
     const supabase = createClient();
     const { error } = initial
@@ -104,6 +114,27 @@ function AccountDialog({
           <div className="space-y-1.5">
             <Label htmlFor="ops-city">Ciudad</Label>
             <Input id="ops-city" value={form.city ?? ""} onChange={(e) => set("city", e.target.value)} />
+          </div>
+          <p className="text-xs font-medium text-muted-foreground sm:col-span-2">Datos para cotizar y facturar</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="ops-ruc">RUC / cédula</Label>
+            <Input id="ops-ruc" value={form.ruc ?? ""} onChange={(e) => set("ruc", e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ops-attention">Atención (persona)</Label>
+            <Input id="ops-attention" value={form.attention ?? ""} onChange={(e) => set("attention", e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ops-email">Correo</Label>
+            <Input id="ops-email" type="email" value={form.email ?? ""} onChange={(e) => set("email", e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ops-phone">Teléfono</Label>
+            <Input id="ops-phone" value={form.phone ?? ""} onChange={(e) => set("phone", e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="ops-address">Dirección</Label>
+            <Input id="ops-address" value={form.address ?? ""} onChange={(e) => set("address", e.target.value)} />
           </div>
           <fieldset className="space-y-1.5 sm:col-span-2">
             <legend className="text-sm font-medium">Líneas contratadas o en oferta</legend>
@@ -260,7 +291,7 @@ export function ClientesTab() {
     const [a, r] = await Promise.all([
       supabase
         .from("ops_accounts")
-        .select("id, name, phase, city, contact_id, modules, monthly_studies, renewal_date, renewal_kind, notes, excluded, updated_at")
+        .select("id, name, phase, city, contact_id, modules, monthly_studies, renewal_date, renewal_kind, notes, excluded, updated_at, ruc, email, phone, address, attention")
         .order("name"),
       supabase.from("ops_account_records").select("ops_account_id"),
     ]);

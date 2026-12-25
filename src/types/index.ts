@@ -206,7 +206,10 @@ export type NotificationType =
   | 'quote_pending_approval'
   | 'quote_approved'
   | 'quote_returned'
-  | 'site_lead';
+  | 'site_lead'
+  | 'contract_pending_approval'
+  | 'contract_approved'
+  | 'contract_returned';
 
 export interface Notification {
   id: string;
