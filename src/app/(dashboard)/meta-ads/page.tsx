@@ -1,17 +1,51 @@
 "use client";
 
+import { useState } from "react";
 import { MetaAdsManager } from "@/components/operaciones/meta-ads";
+import { MetaAdsPlanner } from "@/components/operaciones/meta-ads-planificar";
 import { OpsPage } from "@/components/operaciones/ops-page";
 import { META_ADS } from "@/lib/operaciones/meta-ads-config";
+import { cn } from "@/lib/utils";
+
+/** Creating campaigns goes straight to Meta, so it needs the graph provider. */
+const CAN_PLAN = META_ADS.provider === "graph";
+
+const VIEWS = [
+  { id: "plan", label: "Planificar" },
+  { id: "manage", label: "Administrar" },
+] as const;
 
 export default function Page() {
+  const [view, setView] = useState<(typeof VIEWS)[number]["id"]>(CAN_PLAN ? "plan" : "manage");
   return (
     <OpsPage
       title="Meta Ads"
-      subtitle={`Campañas e indicadores de los últimos 30 días de la cuenta ${META_ADS.account}. Pausa, activa o programa cada campaña.`}
+      subtitle={
+        view === "plan"
+          ? `Planifica las campañas de la cuenta ${META_ADS.account} y envíalas a Meta en pausa.`
+          : `Campañas e indicadores de los últimos 30 días de la cuenta ${META_ADS.account}. Pausa, activa o programa cada campaña.`
+      }
       everyBrand
     >
-      <MetaAdsManager />
+      {CAN_PLAN && (
+        <nav aria-label="Vistas de Meta Ads" className="flex max-w-sm gap-1 rounded-xl bg-muted p-1">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              aria-current={view === v.id ? "page" : undefined}
+              onClick={() => setView(v.id)}
+              className={cn(
+                "min-h-11 flex-1 rounded-lg px-3 text-[15px] font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                view === v.id ? "bg-card text-primary shadow-sm" : "text-muted-foreground",
+              )}
+            >
+              {v.label}
+            </button>
+          ))}
+        </nav>
+      )}
+      {view === "plan" ? <MetaAdsPlanner /> : <MetaAdsManager />}
     </OpsPage>
   );
 }

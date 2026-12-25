@@ -21,6 +21,11 @@ and polish.
   pause, activate and schedule them, straight through Meta's Marketing API.
   Needs migration 070 and `META_ADS_ACCOUNT_ID` / `META_ADS_ACCESS_TOKEN`;
   setup in `docs/meta-ads.md`. EBIA keeps using Make.
+- **Plan Meta Ads campaigns (Salud Digna).** The Planificar tab shows the
+  month's campaigns on a calendar and creates new ones with budget, dates,
+  audience and ad preview. Drafts stay in the CRM; sending one creates it in
+  Meta paused. Needs migration 081 and `META_ADS_PAGE_ID`. Migration 082 is
+  for EBIA only.
 - **Click-to-WhatsApp ad attribution.** When a chat is opened from a
   Facebook / Instagram ad, the `referral` Meta sends on the first message
   (ad id, headline, URL, `ctwa_clid`) is stored in `ad_referrals`, the
