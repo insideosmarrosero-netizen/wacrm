@@ -76,6 +76,11 @@ export interface Prospect {
   /** Only where PROSPECT_BRAND.company (migration 084). */
   ruc?: string | null;
   workers?: number | null;
+  /** Published by the Superintendencia de Compañías, kept by the weekly sync. */
+  representative?: string | null;
+  representative_role?: string | null;
+  workers_year?: number | null;
+  legal_status?: string | null;
 }
 
 /** The editable fields of a prospect (what a form or a CSV row fills in). */
@@ -104,7 +109,7 @@ export type ProspectInput = Pick<
 
 export const PROSPECT_COLUMNS =
   "id, name, contact_person, priority, sector, address, verified, city, province, region, kind, line, phone, whatsapp, phone_normalized, email, website, source, notes, status, assigned_to, contact_id, deal_id, contacted_at, converted_at, created_at" +
-  (PROSPECT_BRAND.company ? ", ruc, workers" : "");
+  (PROSPECT_BRAND.company ? ", ruc, workers, representative, representative_role, workers_year, legal_status" : "");
 
 // ---------------------------------------------------------------- CSV
 
@@ -565,6 +570,8 @@ export interface ProspectFilter {
   city?: string;
   /** Id from SIZES, or "__none" for companies without the number. */
   size?: string;
+  /** "con" / "sin": whether there is a contact person (Talento Humano). */
+  contact?: string;
 }
 
 export function filterProspects<T extends Prospect>(rows: T[], f: ProspectFilter): T[] {
@@ -574,6 +581,8 @@ export function filterProspects<T extends Prospect>(rows: T[], f: ProspectFilter
   return rows.filter((p) => {
     if (f.region && (p.region ?? "") !== f.region) return false;
     if (f.city && fold(p.city ?? "") !== fold(f.city)) return false;
+    if (f.contact === "con" && !p.contact_person) return false;
+    if (f.contact === "sin" && p.contact_person) return false;
     if (f.size === "__none" && p.workers) return false;
     if (size && !(p.workers && p.workers >= size.min && p.workers <= size.max)) return false;
     if (f.line && !splitLines(p.line).includes(f.line)) return false;
@@ -620,8 +629,13 @@ export function tagsForProspect(p: Pick<ProspectInput, "line" | "kind">): string
   return tags;
 }
 
+/** True when the Superintendencia no longer lists the company as active. */
+export function isClosed(p: Pick<Prospect, "legal_status">): boolean {
+  return !!p.legal_status && p.legal_status !== "ACTIVA";
+}
+
 /** The note saved on the new contact with what the prospect sheet knew. */
-export function conversionNote(p: ProspectInput): string {
+export function conversionNote(p: ProspectInput & Pick<Prospect, "representative" | "representative_role">): string {
   const parts = [
     PROSPECT_BRAND.text.convertedNote,
     p.ruc && `RUC: ${p.ruc}`,
@@ -633,6 +647,7 @@ export function conversionNote(p: ProspectInput): string {
     p.region && `Región: ${p.region}`,
     p.address && `Dirección: ${p.address}`,
     p.contact_person && `Contacto: ${p.contact_person}`,
+    p.representative && `Representante legal: ${p.representative}${p.representative_role ? ` (${p.representative_role})` : ""}`,
     p.phone && p.whatsapp && `Teléfono: ${p.phone}`,
     p.website && `Web: ${p.website}`,
     p.source && `Fuente: ${p.source}`,

@@ -29,6 +29,10 @@ and polish.
   WorkCare services, with CSV import, filters and conversion to a contact
   and deal. Needs migration 084 (do not apply 072 there: its
   `redeem_invitation` reads EBIA-only tables). EBIA keeps its own list.
+  Companies of the work area come in and refresh every Monday from the public
+  lists of the Superintendencia de Compañías, through the new
+  `POST /api/v1/prospects/sync` (scope `prospects:write`); setup in
+  `docs/posibles-clientes.md`.
 - **Prospects: converting with a deal and an adviser failed.** The deal was
   saved with the wrong adviser id and rejected. Fixed for both CRMs.
 

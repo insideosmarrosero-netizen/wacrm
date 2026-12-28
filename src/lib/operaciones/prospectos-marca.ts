@@ -26,6 +26,7 @@ export interface ProspectBrand {
     editOne: string;
     intro: string;
     dialogHint: string;
+    person: string;
     kind: string;
     allKinds: string;
     lines: string;
@@ -81,6 +82,7 @@ const EBIA: ProspectBrand = {
     intro:
       "Instituciones por contactar, por región y línea EBIA. Cuando una responde, conviértela: pasa a Contactos y, si quieres, abre el negocio en su pipeline.",
     dialogHint: "Institución por contactar. Al convertirla pasa a Contactos.",
+    person: "Persona de contacto",
     kind: "Tipo",
     allKinds: "Todos los tipos",
     lines: "Líneas EBIA sugeridas",
@@ -159,8 +161,9 @@ const SALUD_DIGNA: ProspectBrand = {
     newOne: "Nueva empresa",
     editOne: "Editar empresa",
     intro:
-      "Empresas a las que queremos llegar, por sector, ciudad y tamaño. Cuando una responde, conviértela: pasa a Contactos y, si quieres, abre el negocio en el pipeline.",
+      "Empresas a las que queremos llegar, por sector, ciudad y tamaño. Las de la Superintendencia de Compañías se agregan y actualizan solas cada semana; tus notas, estados y contactos no se tocan. Cuando una responde, conviértela: pasa a Contactos y, si quieres, abre el negocio en el pipeline.",
     dialogHint: "Empresa por contactar. Al convertirla pasa a Contactos.",
+    person: "Contacto de Talento Humano",
     kind: "Sector",
     allKinds: "Todos los sectores",
     lines: "Servicios que podemos ofrecerle",
@@ -169,7 +172,7 @@ const SALUD_DIGNA: ProspectBrand = {
     importHint:
       "Columnas que reconoce: Nombre, RUC, Sector, Ciudad, Provincia, Trabajadores, Servicios, Prioridad, Contacto, Teléfono, WhatsApp, Email, Web, Dirección, Notas, Fuente y Datos verificados. Las repetidas (mismo RUC, mismo teléfono, o mismo nombre y ciudad) se omiten.",
     repeated: "repetidas se omitirán",
-    empty: "Todavía no hay empresas. Importa un CSV o agrega una a mano.",
+    empty: "Todavía no hay empresas. Llegan solas con la próxima actualización semanal, o agrega una a mano.",
     noneMatch: "Ninguna empresa coincide con estos filtros.",
     created: "Empresa creada",
     updated: "Empresa actualizada",

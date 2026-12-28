@@ -28,6 +28,7 @@ import {
   emptyProspect,
   filterProspects,
   fold,
+  isClosed,
   parseCsv,
   parseWorkers,
   pipelineForProspect,
@@ -58,10 +59,12 @@ async function readAllProspects(): Promise<Prospect[]> {
   const supabase = createClient();
   const out: Prospect[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase
-      .from("prospects")
-      .select(PROSPECT_COLUMNS)
+    let query = supabase.from("prospects").select(PROSPECT_COLUMNS);
+    if (COMPANY) query = query.order("workers", { ascending: false, nullsFirst: false });
+    // An import shares created_at: id keeps the pages from overlapping.
+    const { data, error } = await query
       .order("created_at", { ascending: false })
+      .order("id")
       .range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
     out.push(...((data ?? []) as unknown as Prospect[]));
@@ -208,7 +211,7 @@ function ProspectDialog({
       : await supabase.from("prospects").insert({ ...row, account_id: accountId });
     setSaving(false);
     if (error) {
-      toast.error(`No se pudo guardar: ${error.message}`);
+      toast.error(`${error.code === "23505" ? "Ya hay una empresa con ese RUC en la lista." : `No se pudo guardar: ${error.message}`}`);
       return;
     }
     toast.success(initial ? T.updated : T.created);
@@ -239,7 +242,7 @@ function ProspectDialog({
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="pr-name" label="Nombre" value={form.name} onChange={(v) => set("name", v)} className="sm:col-span-2" />
-          <Field id="pr-person" label="Persona de contacto" value={form.contact_person} onChange={(v) => set("contact_person", v)} />
+          <Field id="pr-person" label={T.person} value={form.contact_person} onChange={(v) => set("contact_person", v)} />
           {COMPANY && (
             <>
               <Field id="pr-ruc" label="RUC" value={form.ruc ?? null} onChange={(v) => set("ruc", v)} />
@@ -279,6 +282,16 @@ function ProspectDialog({
               })}
             </div>
           </fieldset>
+          {COMPANY && (
+            <Field id="pr-activity" label="Actividad" value={form.sector} onChange={(v) => set("sector", v)} className="sm:col-span-2" />
+          )}
+          {initial?.representative && (
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              Representante legal: {initial.representative}
+              {initial.representative_role ? ` (${initial.representative_role.toLowerCase()})` : ""}
+              {initial.workers_year ? ` · Trabajadores según el balance ${initial.workers_year}` : ""}
+            </p>
+          )}
           <Field id="pr-wa" label="WhatsApp" value={form.whatsapp} onChange={(v) => set("whatsapp", v)} />
           <Field id="pr-phone" label="Teléfono" value={form.phone} onChange={(v) => set("phone", v)} />
           <Field id="pr-email" label="Correo" type="email" value={form.email} onChange={(v) => set("email", v)} />
@@ -778,12 +791,21 @@ function Row({
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-sm font-medium text-foreground">{p.name}</span>
           {p.priority && <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", PRIORITY_TONE[p.priority] ?? PRIORITY_TONE.Baja)}>{p.priority}</span>}
+          {isClosed(p) && (
+            <span className="rounded-full border border-red-500/40 px-2 py-0.5 text-[11px] text-red-600 dark:text-red-400" title={p.legal_status ?? undefined}>
+              Ya no está activa
+            </span>
+          )}
         </div>
         <p className="truncate text-xs text-muted-foreground">
           {[p.kind, p.city, BY_CITY ? null : p.region, p.workers ? `${p.workers} trabajadores` : null, p.contact_person].filter(Boolean).join(" · ")}
           {p.assigned_to ? ` · ${memberName(members, p.assigned_to)}` : ""}
         </p>
         {(p.whatsapp || p.phone || p.ruc) && <p className="truncate text-xs text-muted-foreground">{[p.whatsapp, p.phone, p.ruc ? `RUC ${p.ruc}` : null].filter(Boolean).join(" · ")}</p>}
+        {COMPANY && p.sector && <p className="truncate text-xs text-muted-foreground">{p.sector}</p>}
+        {p.representative && !p.contact_person && (
+          <p className="truncate text-xs text-muted-foreground">Falta el contacto de Talento Humano · Representante: {p.representative}</p>
+        )}
         {splitLines(p.line).length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {splitLines(p.line).map((l) => (
@@ -847,7 +869,7 @@ function Row({
 
 // ---------------------------------------------------------------- tab
 
-const NO_FILTER: ProspectFilter = { q: "", region: "", line: "", kind: "", priority: "", status: "abiertos", assigned: "", city: "", size: "" };
+const NO_FILTER: ProspectFilter = { q: "", region: "", line: "", kind: "", priority: "", status: "abiertos", assigned: "", city: "", size: "", contact: "" };
 
 export function ProspectosTab() {
   const { accountId, isViewer } = useAuth();
@@ -1004,6 +1026,13 @@ export function ProspectosTab() {
                   </option>
                 ))}
                 <option value="__none">Sin dato de trabajadores</option>
+              </select>
+            )}
+            {COMPANY && (
+              <select className={cn(fieldClass, "w-auto")} value={f.contact} onChange={(e) => setFilter("contact", e.target.value)} aria-label={T.person}>
+                <option value="">Con y sin contacto</option>
+                <option value="con">Con contacto de Talento Humano</option>
+                <option value="sin">Falta el contacto</option>
               </select>
             )}
             <select className={cn(fieldClass, "w-auto")} value={f.line} onChange={(e) => setFilter("line", e.target.value)} aria-label={T.lineColumn}>

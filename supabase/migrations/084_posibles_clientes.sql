@@ -2,12 +2,17 @@
 -- 084_posibles_clientes.sql — Posibles clientes (Salud Digna): empresas
 -- por contactar, con RUC y número de trabajadores.
 --
+-- Las columnas de abajo guardan lo que publica la Superintendencia de
+-- Compañías y se actualizan solas (docs/posibles-clientes.md):
+--   expediente, representative, representative_role, workers_year (año del
+--   balance de donde sale workers) y legal_status (situación legal).
+--
 -- Para la base de Salud Digna, que NO lleva la 072: esa migración redefine
 -- redeem_invitation con tablas que solo tiene EBIA. Aquí la tabla es la
--- misma de la 072 más dos columnas, y redeem_invitation se ajusta sobre la
+-- misma de la 072 más unas columnas, y redeem_invitation se ajusta sobre la
 -- versión que ya tenga cada base, sin nombrar tablas de otra marca.
 --
--- En EBIA no hace falta. Si se ejecuta allí, solo agrega las dos columnas,
+-- En EBIA no hace falta. Si se ejecuta allí, solo agrega esas columnas,
 -- vacías; la tabla y sus datos no cambian.
 --
 -- RLS: todos los miembros leen. Agentes, admin y propietario crean y
@@ -52,6 +57,14 @@ CREATE TABLE IF NOT EXISTS prospects (
 
 ALTER TABLE prospects ADD COLUMN IF NOT EXISTS ruc text;
 ALTER TABLE prospects ADD COLUMN IF NOT EXISTS workers integer CHECK (workers > 0);
+ALTER TABLE prospects ADD COLUMN IF NOT EXISTS expediente text;
+ALTER TABLE prospects ADD COLUMN IF NOT EXISTS representative text;
+ALTER TABLE prospects ADD COLUMN IF NOT EXISTS representative_role text;
+ALTER TABLE prospects ADD COLUMN IF NOT EXISTS workers_year smallint;
+ALTER TABLE prospects ADD COLUMN IF NOT EXISTS legal_status text;
+
+-- Una empresa, una fila.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_prospects_ruc ON prospects(account_id, ruc) WHERE ruc IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_prospects_account ON prospects(account_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_prospects_phone ON prospects(account_id, phone_normalized) WHERE phone_normalized IS NOT NULL;
