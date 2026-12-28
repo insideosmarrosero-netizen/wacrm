@@ -1,5 +1,6 @@
 """Actualiza Posibles clientes con las listas públicas de la Superintendencia
-de Compañías. Lo ejecuta cada semana .github/workflows/posibles-clientes.yml.
+de Compañías y, para personas naturales y cooperativas, del SRI y de la Superintendencia
+de Economía Popular y Solidaria (SEPS). Lo ejecuta cada semana .github/workflows/posibles-clientes.yml.
 
   python actualizar.py --revisar empresas.csv   solo escribe la lista filtrada
   python actualizar.py                          la envía al CRM
@@ -9,18 +10,31 @@ Detalle en docs/posibles-clientes.md.
 """
 
 import argparse
+import base64
 import csv
 import datetime
+import io
 import json
 import os
+import re
 import sys
 import tempfile
 import urllib.request
+import zipfile
 
 import openpyxl
 
 DIRECTORIO = "https://mercadodevalores.supercias.gob.ec/reportes/excel/directorio_companias.xlsx"
 RANKING = "https://appscvsmovil.supercias.gob.ec/ranking/recursos/bi_ranking.csv"
+SRI = {
+    "AZUAY": "https://descargas.sri.gob.ec/download/datosAbiertos/SRI_RUC_Azuay.zip",
+    "CAÑAR": "https://descargas.sri.gob.ec/download/datosAbiertos/SRI_RUC_Ca%C3%B1ar.zip",
+    "MORONA SANTIAGO": "https://descargas.sri.gob.ec/download/datosAbiertos/SRI_RUC_Morona_Santiago.zip",
+    "LOJA": "https://descargas.sri.gob.ec/download/datosAbiertos/SRI_RUC_Loja.zip",
+    "EL ORO": "https://descargas.sri.gob.ec/download/datosAbiertos/SRI_RUC_El_Oro.zip",
+}
+# La página pública de la SEPS que ofrece "Descargar catastro Eps".
+SEPS = "https://servicios.seps.gob.ec/gosnf-internet/paginas/consultarOrganizaciones.jsf"
 CIIU = "https://appscvsmovil.supercias.gob.ec/ranking/recursos/bi_ciiu.csv"
 
 # Zona de trabajo: provincia -> cantones (None = toda la provincia).
@@ -32,6 +46,10 @@ ZONA = {
     "EL ORO": {"MACHALA"},
 }
 MIN_TRABAJADORES = 10
+# Personas naturales: el SRI no publica cuántos trabajadores tienen. Entran las
+# obligadas a llevar contabilidad con este número de locales abiertos, o las
+# que son contribuyentes especiales.
+MIN_LOCALES = 2
 LOTE = 200
 # Con menos empresas que esto, la fuente cambió o llegó incompleta: no se envía nada.
 MINIMO_ESPERADO = 500
@@ -43,6 +61,22 @@ def bajar(url, carpeta):
     with urllib.request.urlopen(url, timeout=300) as r, open(destino, "wb") as f:
         while bloque := r.read(1 << 20):
             f.write(bloque)
+    return destino
+
+
+def bajar_seps(carpeta):
+    """El enlace de descarga, con su usuario público, se lee de la propia página."""
+    with urllib.request.urlopen(SEPS, timeout=60) as r:
+        pagina = r.read().decode("utf-8", "replace")
+    enlace = re.search(r"https://([^\s\"'@/]+)@([^\s\"']+\.xlsx)", pagina)
+    if not enlace:
+        raise ValueError("la página ya no muestra el enlace del catastro")
+    permiso = base64.b64encode(enlace[1].encode()).decode()
+    pedido = urllib.request.Request("https://" + enlace[2], headers={"Authorization": f"Basic {permiso}"})
+    destino = os.path.join(carpeta, "seps.xlsx")
+    print("Bajando el catastro de la SEPS")
+    with urllib.request.urlopen(pedido, timeout=300) as r, open(destino, "wb") as f:
+        f.write(r.read())
     return destino
 
 
@@ -118,9 +152,114 @@ def armar(activas, trabajadores, actividades):
                 "activity": actividades.get(x["CIIU NIVEL 6"], ""),
                 "workers": n,
                 "workers_year": anio,
+                "entity": "compania",
+                "establishments": None,
             }
         )
     return sorted(lista, key=lambda e: -e["workers"])
+
+
+def leer_sri(ruta, provincia):
+    """Personas naturales y cooperativas de una provincia: (lista, cerradas)."""
+    cantones = ZONA[provincia]
+    vistos, cerradas = {}, {}
+    with zipfile.ZipFile(ruta) as z, z.open(z.namelist()[0]) as crudo:
+        texto = io.TextIOWrapper(crudo, encoding="utf-8", errors="replace")
+        for x in csv.DictReader(texto, delimiter="|", quoting=csv.QUOTE_NONE):
+            persona = x["TIPO_CONTRIBUYENTE"] == "PERSONA NATURAL"
+            if persona and x["OBLIGADO"] != "S":
+                continue
+            nombre = limpio(x["RAZON_SOCIAL"].replace('"', " "))
+            if not persona and (not re.search(r"\bCOOPERATIVA\b", nombre) or "LIQUIDACI" in nombre):
+                continue
+            ruc = x["NUMERO_RUC"]
+            if x["ESTADO_CONTRIBUYENTE"] != "ACTIVO":
+                cerradas[ruc] = {"ruc": ruc, "status": f"{x['ESTADO_CONTRIBUYENTE']} EN EL SRI"}
+                continue
+            if x["ESTADO_ESTABLECIMIENTO"] != "ABI" or x["DESCRIPCION_PROVINCIA_EST"] != provincia:
+                continue
+            if cantones and x["DESCRIPCION_CANTON_EST"] not in cantones:
+                continue
+            e = vistos.get(ruc)
+            if e:
+                e["establishments"] += 1
+                continue
+            comercial = limpio(x["NOMBRE_FANTASIA_COMERCIAL"].replace('"', " "))
+            vistos[ruc] = {
+                "ruc": ruc,
+                "name": f"{nombre} ({comercial})" if comercial and comercial != nombre else nombre,
+                "expediente": None,
+                "city": x["DESCRIPCION_CANTON_EST"],
+                "province": provincia,
+                "address": f"PARROQUIA {x['DESCRIPCION_PARROQUIA_EST']}" if x["DESCRIPCION_PARROQUIA_EST"] else "",
+                "phone": None,
+                "representative": None,
+                "representative_role": None,
+                "ciiu": x["CODIGO_CIIU"],
+                "activity": limpio(x["ACTIVIDAD_ECONOMICA"].replace('"', " ")),
+                "workers": None,
+                "workers_year": None,
+                "entity": "persona" if persona else "cooperativa",
+                "establishments": 1,
+                "especial": x["ESPECIAL"] == "S",
+            }
+    lista = []
+    for e in vistos.values():
+        especial = e.pop("especial")
+        if e["entity"] == "cooperativa" or especial or e["establishments"] >= MIN_LOCALES:
+            lista.append(e)
+    return lista, list(cerradas.values())
+
+
+def leer_seps(ruta):
+    """Cooperativas no financieras de la zona: (activas, cerradas), por RUC."""
+    hoja = openpyxl.load_workbook(ruta, read_only=True).worksheets[0]
+    hoja.reset_dimensions()
+    filas = hoja.iter_rows(values_only=True)
+    titulos = next((f for f in filas if f and f[0] == "RUC"), None)
+    if not titulos:
+        raise ValueError("el catastro cambió de formato")
+    activas, cerradas = {}, {}
+    for f in filas:
+        x = dict(zip(titulos, f))
+        ruc, provincia, canton = limpio(x["RUC"]), limpio(x["PROVINCIA"]), limpio(x["CANTON"])
+        if limpio(x["TIPO ORGANIZACION"]) != "COOPERATIVA" or provincia not in ZONA:
+            continue
+        estado = limpio(x["ESTADO JURIDICO"])
+        if estado != "ACTIVA":
+            cerradas[ruc] = {"ruc": ruc, "status": f"{estado} EN LA SEPS"}
+            continue
+        if ZONA[provincia] and canton not in ZONA[provincia]:
+            continue
+        clase = " ".join(filter(None, (limpio(x["GRUPO ORGANIZACION"]), limpio(x["CLASE ORGANIZACION"]))))
+        gerente = limpio(x["NOMBRE GERENTE"])
+        activas[ruc] = {
+            "ruc": ruc,
+            "name": limpio(x["RAZON SOCIAL"]),
+            "expediente": None,
+            "city": canton,
+            "province": provincia,
+            "address": limpio(x["DIRECCION"]),
+            "phone": limpio(x["TELEFONO"]) or None,
+            "representative": gerente or None,
+            "representative_role": "GERENTE" if gerente else None,
+            "ciiu": "H49" if "TRANSPORTE" in clase else None,
+            "activity": f"COOPERATIVA DE {clase}",
+            "workers": None,
+            "workers_year": None,
+            "entity": "cooperativa",
+            "establishments": None,
+        }
+    return activas, cerradas
+
+
+def sumar_seps(del_sri, activas, cerradas):
+    """La SEPS manda en contacto y situación; el SRI, en actividad y locales."""
+    for ruc in cerradas:
+        del_sri.pop(ruc, None)
+    for ruc, e in activas.items():
+        sri = del_sri.get(ruc, {})
+        del_sri[ruc] = {**e, **{k: sri[k] for k in ("ciiu", "activity", "establishments") if sri.get(k)}}
 
 
 def enviar(datos):
@@ -142,9 +281,34 @@ def main():
         ruta = (lambda u: os.path.join(a.carpeta, u.rsplit("/", 1)[1])) if a.carpeta else (lambda u: bajar(u, tmp))
         activas, cerradas = leer_directorio(ruta(DIRECTORIO))
         lista = armar(activas, leer_trabajadores(ruta(RANKING), activas), leer_actividades(ruta(CIIU)))
+        del_sri, provincias_vacias = {}, []
+        for provincia, url in SRI.items():
+            parte, fuera = leer_sri(ruta(url), provincia)
+            if not parte:
+                provincias_vacias.append(provincia)
+            cerradas += fuera
+            for e in parte:
+                del_sri.setdefault(e["ruc"], e)
+        try:
+            catastro = os.path.join(a.carpeta, "seps.xlsx") if a.carpeta else bajar_seps(tmp)
+            coop, coop_cerradas = leer_seps(catastro)
+            sumar_seps(del_sri, coop, coop_cerradas)
+            cerradas += coop_cerradas.values()
+        except (OSError, ValueError, KeyError) as e:
+            # Sin la SEPS faltan teléfonos, pero lo demás sigue siendo válido.
+            print(f"::warning::No se pudo leer el catastro de la SEPS: {e}")
+    if provincias_vacias:
+        sys.exit(f"El SRI llegó vacío para {', '.join(provincias_vacias)}. No se envió nada.")
+    # Si una de las fuentes la da por cerrada, no entra.
+    for e in cerradas:
+        del_sri.pop(e["ruc"], None)
+    companias = {e["ruc"] for e in lista}
+    personas = sum(e["entity"] == "persona" for e in del_sri.values())
+    print(f"{personas} personas naturales y {len(del_sri) - personas} cooperativas")
     print(f"{len(activas)} compañías activas en la zona, {len(lista)} con {MIN_TRABAJADORES} o más trabajadores")
     if len(lista) < MINIMO_ESPERADO:
         sys.exit("Son muy pocas: la fuente pudo cambiar. No se envió nada.")
+    lista += [e for e in del_sri.values() if e["ruc"] not in companias]
     if a.revisar:
         with open(a.revisar, "w", encoding="utf-8-sig", newline="") as f:
             w = csv.DictWriter(f, lista[0].keys())

@@ -24,7 +24,7 @@ const company = (over: Partial<ProspectInput>) => cleanProspect({ ...emptyProspe
 
 describe("posibles clientes (Salud Digna)", () => {
   it("reads RUC and workers from the database", () => {
-    expect(PROSPECT_COLUMNS).toMatch(/ruc, workers, representative, representative_role, workers_year, legal_status$/);
+    expect(PROSPECT_COLUMNS).toMatch(/ruc, workers, representative, representative_role, workers_year, legal_status, entity, establishments$/);
   });
 
   it("imports its own CSV template", () => {

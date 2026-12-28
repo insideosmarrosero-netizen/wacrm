@@ -38,6 +38,8 @@ const saved = (over: Partial<SavedCompany> = {}): SavedCompany => ({
   workers: 85,
   workers_year: 2025,
   legal_status: "ACTIVA",
+  entity: "compania",
+  establishments: null,
   ...over,
 });
 
@@ -58,6 +60,11 @@ describe("reading the source", () => {
     expect(readCompany({ ...raw, name: "" })).toBeNull();
     expect(readCompany({ ...raw, workers: 0 })).toBeNull();
     expect(readCompany(null)).toBeNull();
+  });
+
+  it("accepts people and cooperatives without workers, and no other kind", () => {
+    expect(readCompany({ ...raw, entity: "persona", workers: null, establishments: 3 })).toMatchObject({ workers: null, establishments: 3 });
+    expect(readCompany({ ...raw, entity: "otra" })).toBeNull();
   });
 
   it("keeps only companies that are no longer active", () => {
@@ -84,6 +91,14 @@ describe("planSync", () => {
       [saved({ phone: "+59372111222", address: "Otra dirección", kind: "Servicios" })],
     );
     expect(plan.update).toEqual([{ id: "a", patch: { representative: "LOPEZ LUIS", workers: 120, workers_year: 2026 } }]);
+  });
+
+  it("keeps the workers the team wrote for a person or cooperative", () => {
+    const person = company({ entity: "persona", workers: null, workers_year: null, establishments: 3 });
+    const [insert] = planSync([person], []).insert;
+    expect(insert).toMatchObject({ entity: "persona", workers: null, priority: "Baja", source: "SRI" });
+    const row = saved({ entity: "persona", workers: 12, workers_year: null, establishments: 2 });
+    expect(planSync([person], [row]).update).toEqual([{ id: "a", patch: { establishments: 3 } }]);
   });
 
   it("keeps a corrected number of workers until a newer balance", () => {

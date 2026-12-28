@@ -1,11 +1,12 @@
-import { ecuadorDigits, fold, formatPhone, nameCityKey, normalizeRuc, parseWorkers } from "./prospectos";
+import { ENTITIES, ecuadorDigits, fold, formatPhone, nameCityKey, normalizeRuc, parseWorkers, type Entity } from "./prospectos";
 
 /**
  * Weekly refresh of Posibles clientes with the public lists of the
- * Superintendencia de Compañías. scripts/posibles-clientes/actualizar.py
+ * Superintendencia de Compañías and, for people and cooperatives, of the
+ * SRI and the SEPS. scripts/posibles-clientes/actualizar.py
  * reads and filters those lists and posts them to /api/v1/prospects/sync.
  *
- * Rule: the sync owns only what the Superintendencia publishes. Status,
+ * Rule: the sync owns only what those lists publish. Status,
  * adviser, notes, services, priority, email and the Talento Humano contact
  * belong to the sales team and are never overwritten.
  */
@@ -21,8 +22,12 @@ export interface OfficialCompany {
   representative_role: string | null;
   ciiu: string | null;
   activity: string | null;
-  workers: number;
+  /** Published only for compañías. */
+  workers: number | null;
   workers_year: number | null;
+  entity: Entity;
+  /** Open premises, from the SRI. */
+  establishments: number | null;
 }
 
 /** What the sync reads of a saved row. */
@@ -43,12 +48,24 @@ export interface SavedCompany {
   workers: number | null;
   workers_year: number | null;
   legal_status: string | null;
+  entity: string | null;
+  establishments: number | null;
 }
 
 export const SAVED_COLUMNS =
-  "id, name, ruc, city, province, address, phone, whatsapp, kind, sector, expediente, representative, representative_role, workers, workers_year, legal_status";
+  "id, name, ruc, city, province, address, phone, whatsapp, kind, sector, expediente, representative, representative_role, workers, workers_year, legal_status, entity, establishments";
 
-export const SOURCE = "Superintendencia de Compañías";
+export const SOURCE: Record<Entity, string> = {
+  compania: "Superintendencia de Compañías",
+  persona: "SRI",
+  cooperativa: "SEPS y SRI",
+};
+
+/** First guess of how much each one matters; the team changes it freely. */
+function priorityFor(c: OfficialCompany): string {
+  if (c.entity === "compania") return (c.workers ?? 0) >= 50 ? "Alta" : "Media";
+  return (c.establishments ?? 0) >= 5 ? "Media" : "Baja";
+}
 
 /** Sector for a CIIU code ("F4100.10" → "Construcción"). */
 export function sectorForCiiu(ciiu: string | null): string {
@@ -92,11 +109,15 @@ export function readCompany(v: unknown): OfficialCompany | null {
   const ruc = normalizeRuc(text(o.ruc));
   const name = text(o.name);
   const workers = parseWorkers(String(o.workers ?? ""));
-  if (!ruc || !/^\d{13}$/.test(ruc) || !name || !workers) return null;
+  const entity = ENTITIES.find((e) => e.id === (o.entity ?? "compania"))?.id;
+  if (!ruc || !/^\d{13}$/.test(ruc) || !name || !entity) return null;
+  if (entity === "compania" && !workers) return null;
   const year = Number(o.workers_year);
   return {
     ruc,
     name,
+    entity,
+    establishments: parseWorkers(String(o.establishments ?? "")),
     workers,
     workers_year: Number.isInteger(year) && year > 2000 && year < 2100 ? year : null,
     expediente: text(o.expediente),
@@ -154,9 +175,11 @@ export function planSync(incoming: OfficialCompany[], saved: SavedCompany[]): Sy
         representative: c.representative,
         representative_role: c.representative_role,
         legal_status: "ACTIVA",
-        priority: c.workers >= 50 ? "Alta" : "Media",
-        source: SOURCE,
-        import_batch: SOURCE,
+        entity: c.entity,
+        establishments: c.establishments,
+        priority: priorityFor(c),
+        source: SOURCE[c.entity],
+        import_batch: SOURCE[c.entity],
       });
       continue;
     }
@@ -166,9 +189,11 @@ export function planSync(incoming: OfficialCompany[], saved: SavedCompany[]): Sy
       representative: c.representative,
       representative_role: c.representative_role,
       legal_status: "ACTIVA",
+      entity: c.entity,
+      establishments: c.establishments,
     };
     // A number the team corrected stays until a newer balance comes out.
-    if (!row.workers || (c.workers_year ?? 0) > (row.workers_year ?? 0)) {
+    if (c.workers && (!row.workers || (c.workers_year ?? 0) > (row.workers_year ?? 0))) {
       wanted.workers = c.workers;
       wanted.workers_year = c.workers_year;
     }

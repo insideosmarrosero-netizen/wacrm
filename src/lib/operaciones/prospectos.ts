@@ -32,6 +32,14 @@ export const KINDS = PROSPECT_BRAND.kinds;
 
 export const PRIORITIES = ["Alta", "Media", "Baja"] as const;
 
+export const ENTITIES = [
+  { id: "compania", label: "Compañía" },
+  { id: "persona", label: "Persona natural" },
+  { id: "cooperativa", label: "Cooperativa" },
+] as const;
+
+export type Entity = (typeof ENTITIES)[number]["id"];
+
 /** Company sizes by number of workers. */
 export const SIZES = [
   { id: "micro", label: "1 a 9 trabajadores", min: 1, max: 9 },
@@ -81,6 +89,10 @@ export interface Prospect {
   representative_role?: string | null;
   workers_year?: number | null;
   legal_status?: string | null;
+  /** What it is; null for the ones typed in or imported by hand. */
+  entity?: Entity | null;
+  /** Open premises according to the SRI (people and cooperatives). */
+  establishments?: number | null;
 }
 
 /** The editable fields of a prospect (what a form or a CSV row fills in). */
@@ -109,7 +121,7 @@ export type ProspectInput = Pick<
 
 export const PROSPECT_COLUMNS =
   "id, name, contact_person, priority, sector, address, verified, city, province, region, kind, line, phone, whatsapp, phone_normalized, email, website, source, notes, status, assigned_to, contact_id, deal_id, contacted_at, converted_at, created_at" +
-  (PROSPECT_BRAND.company ? ", ruc, workers, representative, representative_role, workers_year, legal_status" : "");
+  (PROSPECT_BRAND.company ? ", ruc, workers, representative, representative_role, workers_year, legal_status, entity, establishments" : "");
 
 // ---------------------------------------------------------------- CSV
 
@@ -570,6 +582,7 @@ export interface ProspectFilter {
   city?: string;
   /** Id from SIZES, or "__none" for companies without the number. */
   size?: string;
+  entity?: string;
   /** "con" / "sin": whether there is a contact person (Talento Humano). */
   contact?: string;
 }
@@ -581,6 +594,7 @@ export function filterProspects<T extends Prospect>(rows: T[], f: ProspectFilter
   return rows.filter((p) => {
     if (f.region && (p.region ?? "") !== f.region) return false;
     if (f.city && fold(p.city ?? "") !== fold(f.city)) return false;
+    if (f.entity && p.entity !== f.entity) return false;
     if (f.contact === "con" && !p.contact_person) return false;
     if (f.contact === "sin" && p.contact_person) return false;
     if (f.size === "__none" && p.workers) return false;

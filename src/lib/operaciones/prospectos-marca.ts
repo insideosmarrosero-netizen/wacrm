@@ -161,7 +161,7 @@ const SALUD_DIGNA: ProspectBrand = {
     newOne: "Nueva empresa",
     editOne: "Editar empresa",
     intro:
-      "Empresas a las que queremos llegar, por sector, ciudad y tamaño. Las de la Superintendencia de Compañías se agregan y actualizan solas cada semana; tus notas, estados y contactos no se tocan. Cuando una responde, conviértela: pasa a Contactos y, si quieres, abre el negocio en el pipeline.",
+      "Empresas a las que queremos llegar, por sector, ciudad y tamaño. Las que publican la Superintendencia de Compañías, el SRI y la SEPS se agregan y actualizan solas cada semana; tus notas, estados y contactos no se tocan. Cuando una responde, conviértela: pasa a Contactos y, si quieres, abre el negocio en el pipeline.",
     dialogHint: "Empresa por contactar. Al convertirla pasa a Contactos.",
     person: "Contacto de Talento Humano",
     kind: "Sector",
