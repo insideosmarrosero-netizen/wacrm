@@ -1,0 +1,106 @@
+import { graph, graphVersion, type GraphFailure } from "./meta-ads-graph"
+import type { Format } from "./social-posts"
+
+/**
+ * Publishes on a Facebook Page and the Instagram account linked to it
+ * (server only). Uses META_ADS_ACCESS_TOKEN and META_ADS_PAGE_ID; the Page
+ * token and the Instagram id are read from the Page itself.
+ */
+
+export type SocialTarget = { token: string; page: string; instagram: string | null }
+
+const UPLOAD_TIMEOUT_MS = 120_000
+
+export async function socialTarget(): Promise<{ ok: true; target: SocialTarget } | GraphFailure> {
+  const token = process.env.META_ADS_ACCESS_TOKEN?.trim()
+  const page = process.env.META_ADS_PAGE_ID?.trim() ?? ""
+  if (!token || !/^[0-9]{5,25}$/.test(page)) {
+    return {
+      ok: false,
+      status: 503,
+      code: "not_configured",
+      error: "Falta conectar la página de Facebook: configura META_ADS_PAGE_ID y META_ADS_ACCESS_TOKEN en el servidor.",
+    }
+  }
+  const r = await graph(token, page, { fields: "access_token,instagram_business_account" }, "GET", "page")
+  if (!r.ok) return r
+  if (typeof r.body.access_token !== "string") {
+    return { ok: false, status: 502, error: "El token no puede publicar en la página: revisa el acceso del usuario del sistema." }
+  }
+  const ig = (r.body.instagram_business_account as { id?: unknown } | undefined)?.id
+  return { ok: true, target: { token: r.body.access_token, page, instagram: typeof ig === "string" ? ig : null } }
+}
+
+export const NO_INSTAGRAM = "La página de Facebook no tiene conectada una cuenta profesional de Instagram."
+
+type Created = { ok: true; id: string } | GraphFailure
+
+function idOf(r: Awaited<ReturnType<typeof graph>>, key = "id"): Created {
+  if (!r.ok) return r
+  const id = r.body[key] ?? r.body.id
+  return typeof id === "string" ? { ok: true, id } : { ok: false, status: 502, error: "Meta no devolvió el identificador.", uncertain: true }
+}
+
+/** Step 1 on Instagram: Meta downloads the file. Nothing is visible yet. */
+export async function createContainer(t: SocialTarget, ig: string, post: { format: Format; caption: string; mediaUrl: string }): Promise<Created> {
+  const media: Record<string, string> =
+    post.format === "reel"
+      ? { media_type: "REELS", video_url: post.mediaUrl, share_to_feed: "true" }
+      : { image_url: post.mediaUrl, ...(post.format === "story" ? { media_type: "STORIES" } : {}) }
+  return idOf(await graph(t.token, `${ig}/media`, { ...media, ...(post.caption ? { caption: post.caption } : {}) }, "POST", "page"))
+}
+
+export type ContainerStatus = "IN_PROGRESS" | "FINISHED" | "PUBLISHED" | "ERROR" | "EXPIRED"
+
+export async function containerStatus(t: SocialTarget, container: string): Promise<{ ok: true; status: ContainerStatus } | GraphFailure> {
+  const r = await graph(t.token, container, { fields: "status_code" }, "GET", "page")
+  return r.ok ? { ok: true, status: String(r.body.status_code) as ContainerStatus } : r
+}
+
+/** Step 2 on Instagram: makes it public. */
+export async function publishContainer(t: SocialTarget, ig: string, container: string): Promise<Created> {
+  return idOf(await graph(t.token, `${ig}/media_publish`, { creation_id: container }, "POST", "page"))
+}
+
+/** Facebook photo in the Page's feed: public as soon as Meta answers. */
+export async function publishPagePhoto(t: SocialTarget, caption: string, mediaUrl: string): Promise<Created> {
+  return idOf(await graph(t.token, `${t.page}/photos`, { url: mediaUrl, caption, published: "true" }, "POST", "page"), "post_id")
+}
+
+/** Uploads what a Facebook story or reel needs. Nothing is visible yet. */
+export async function prepareFacebook(t: SocialTarget, format: "story" | "reel", mediaUrl: string, readFile: () => Promise<Uint8Array | null>): Promise<Created> {
+  if (format === "story") {
+    return idOf(await graph(t.token, `${t.page}/photos`, { url: mediaUrl, published: "false" }, "POST", "page"))
+  }
+  const start = idOf(await graph(t.token, `${t.page}/video_reels`, { upload_phase: "start" }, "POST", "page"), "video_id")
+  if (!start.ok) return start
+  const file = await readFile()
+  if (!file) return { ok: false, status: 502, error: "No se pudo leer el video." }
+  try {
+    const res = await fetch(`https://rupload.facebook.com/video-upload/${graphVersion()}/${start.id}`, {
+      method: "POST",
+      headers: { Authorization: `OAuth ${t.token}`, offset: "0", file_size: String(file.length), "Content-Type": "application/octet-stream" },
+      body: file as BodyInit,
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      cache: "no-store",
+    })
+    const body = (await res.json().catch(() => null)) as { success?: boolean } | null
+    if (res.ok && body?.success) return start
+    console.warn("[social] reel upload", res.status)
+    return { ok: false, status: 502, error: "Facebook no aceptó el video." }
+  } catch (err) {
+    console.error("[social] reel upload failed", err)
+    return { ok: false, status: 502, error: "No se pudo subir el video a Facebook.", uncertain: true }
+  }
+}
+
+/** Makes a prepared story or reel public. */
+export async function finishFacebook(t: SocialTarget, format: "story" | "reel", id: string, caption: string): Promise<Created> {
+  const r =
+    format === "story"
+      ? await graph(t.token, `${t.page}/photo_stories`, { photo_id: id }, "POST", "page")
+      : await graph(t.token, `${t.page}/video_reels`, { video_id: id, upload_phase: "finish", video_state: "PUBLISHED", description: caption }, "POST", "page")
+  if (!r.ok) return r
+  if (r.body.success !== true && !r.body.post_id) return { ok: false, status: 502, error: "Facebook no confirmó la publicación.", uncertain: true }
+  return { ok: true, id: typeof r.body.post_id === "string" ? r.body.post_id : id }
+}

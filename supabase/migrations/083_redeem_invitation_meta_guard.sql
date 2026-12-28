@@ -1,9 +1,9 @@
 -- ============================================================
--- 082_redeem_invitation_meta_ads_plans_guard.sql
+-- 083_redeem_invitation_meta_guard.sql
 --
 -- redeem_invitation deletes the redeemer's previous account when it holds
--- no data. Teach that check about meta_ads_plans (081). The function is
--- otherwise unchanged from 079.
+-- no data. Teach that check about meta_ads_plans (081) and social_posts
+-- (082). The function is otherwise unchanged from 079.
 --
 -- EBIA only: like 071, 073 and 079 it reads tables the Salud Digna
 -- database does not have, and would break its invitations.
@@ -147,6 +147,7 @@ BEGIN
     UNION ALL SELECT 1 FROM meta_ads_schedules WHERE account_id = v_old_account_id
     UNION ALL SELECT 1 FROM meta_ads_log WHERE account_id = v_old_account_id
     UNION ALL SELECT 1 FROM meta_ads_plans WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM social_posts WHERE account_id = v_old_account_id
     UNION ALL SELECT 1 FROM prospects WHERE account_id = v_old_account_id
     UNION ALL SELECT 1 FROM demo_bookings WHERE account_id = v_old_account_id
     UNION ALL SELECT 1 FROM astra_email_settings WHERE account_id = v_old_account_id

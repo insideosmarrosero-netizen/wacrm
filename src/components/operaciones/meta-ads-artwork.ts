@@ -3,7 +3,7 @@ import { Figtree } from "next/font/google";
 /** Brand typeface for headlines in ads; the CRM itself uses Inter. */
 export const figtree = Figtree({ subsets: ["latin"], weight: "800", preload: false });
 
-/** Ads are square JPEGs: Meta accepts the shape in every feed. */
+/** Images are JPEGs of this width. Ads are square: Meta accepts the shape in every feed. */
 export const AD_SIZE = 1080;
 const MIN_PHOTO = 600;
 
@@ -44,15 +44,16 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): strin
 }
 
 /** Draws the default artwork: brand mosaic above the headline. */
-export async function drawArtwork(canvas: HTMLCanvasElement, headline: string): Promise<void> {
+export async function drawArtwork(canvas: HTMLCanvasElement, headline: string, height = AD_SIZE): Promise<void> {
   // Only the real family: its fallback is a local font that some phones lack, and that would reject the load early.
   const [family] = figtree.style.fontFamily.split(",");
   await document.fonts.load(FONT(100, family), headline || "a").catch(() => undefined);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Este navegador no puede crear la imagen.");
-  canvas.width = canvas.height = AD_SIZE;
+  canvas.width = AD_SIZE;
+  canvas.height = height;
   ctx.fillStyle = "#165c27";
-  ctx.fillRect(0, 0, AD_SIZE, AD_SIZE);
+  ctx.fillRect(0, 0, AD_SIZE, height);
   const scale = AD_SIZE / 320;
   ctx.save();
   ctx.scale(scale, scale);
@@ -64,7 +65,7 @@ export async function drawArtwork(canvas: HTMLCanvasElement, headline: string): 
 
   const top = 160 * scale;
   const pad = 68;
-  const room = AD_SIZE - top - pad * 2;
+  const room = height - top - pad * 2;
   let size = 122;
   let lines: string[];
   do {
@@ -83,31 +84,34 @@ export async function drawArtwork(canvas: HTMLCanvasElement, headline: string): 
 export function toJpeg(canvas: HTMLCanvasElement): Promise<File> {
   return new Promise((resolve, reject) =>
     canvas.toBlob(
-      (blob) => (blob ? resolve(new File([blob], "anuncio.jpg", { type: "image/jpeg" })) : reject(new Error("No se pudo crear la imagen."))),
+      (blob) => (blob ? resolve(new File([blob], "imagen.jpg", { type: "image/jpeg" })) : reject(new Error("No se pudo crear la imagen."))),
       "image/jpeg",
       0.9,
     ),
   );
 }
 
-/** Crops the chosen photo to a centred square of the ad size. */
-export async function photoToAd(file: File): Promise<File> {
+/** Crops the chosen photo, centred, to the size of the ad or post. */
+export async function photoToAd(file: File, height = AD_SIZE): Promise<File> {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error("No se pudo abrir la imagen. Prueba con una foto JPG o PNG.");
   });
-  const side = Math.min(bitmap.width, bitmap.height);
-  if (side < MIN_PHOTO) {
+  if (Math.min(bitmap.width, bitmap.height) < MIN_PHOTO) {
     bitmap.close();
     throw new Error(`La imagen es muy pequeña: necesita al menos ${MIN_PHOTO} píxeles por lado.`);
   }
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = AD_SIZE;
+  canvas.width = AD_SIZE;
+  canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Este navegador no puede crear la imagen.");
   // A transparent PNG would turn black as a JPEG.
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, AD_SIZE, AD_SIZE);
-  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, AD_SIZE, AD_SIZE);
+  ctx.fillRect(0, 0, AD_SIZE, height);
+  const scale = Math.max(AD_SIZE / bitmap.width, height / bitmap.height);
+  const w = bitmap.width * scale;
+  const h = bitmap.height * scale;
+  ctx.drawImage(bitmap, (AD_SIZE - w) / 2, (height - h) / 2, w, h);
   bitmap.close();
   return toJpeg(canvas);
 }

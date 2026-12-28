@@ -36,12 +36,20 @@ export function graphConfig(): { token: string; account: string } | GraphFailure
   return { token, account: `act_${id}` }
 }
 
-function explain(httpStatus: number, code: number | undefined, detail?: string): { error: string; status: number } {
+/** What the token was being used for, to name the permissions it lacks. */
+export type GraphUse = "ads" | "page"
+
+const MISSING_PERMISSION: Record<GraphUse, string> = {
+  ads: "El token no tiene permiso sobre esta cuenta publicitaria (ads_read y ads_management).",
+  page: "El token no tiene permiso para publicar en la página o en su Instagram (pages_manage_posts, pages_read_engagement, instagram_basic e instagram_content_publish).",
+}
+
+function explain(httpStatus: number, code: number | undefined, detail?: string, use: GraphUse = "ads"): { error: string; status: number } {
   if (code !== undefined && TOKEN_ERRORS.has(code)) {
     return { status: 502, error: "Meta rechazó el token: venció o fue revocado. Genera uno nuevo." }
   }
   if (code !== undefined && (PERMISSION_ERRORS.has(code) || (code >= 200 && code < 300))) {
-    return { status: 502, error: "El token no tiene permiso sobre esta cuenta publicitaria (ads_read y ads_management)." }
+    return { status: 502, error: MISSING_PERMISSION[use] }
   }
   if (httpStatus === 429 || (code !== undefined && (RATE_ERRORS.has(code) || (code >= 80000 && code < 80015)))) {
     return { status: 429, error: "Meta limitó las consultas por ahora. Intenta de nuevo en unos minutos." }
@@ -50,13 +58,18 @@ function explain(httpStatus: number, code: number | undefined, detail?: string):
   return { status: 502, error: `Meta no aceptó la solicitud${code === undefined ? "" : ` (código ${code})`}${why ? `: ${why}` : "."}` }
 }
 
+export function graphVersion(): string {
+  return process.env.META_ADS_API_VERSION?.trim() || "v26.0"
+}
+
 export async function graph(
   token: string,
   path: string,
   params: Record<string, string>,
   method: "GET" | "POST" | "DELETE" = "GET",
+  use: GraphUse = "ads",
 ): Promise<{ ok: true; body: GraphBody } | GraphFailure> {
-  const version = process.env.META_ADS_API_VERSION?.trim() || "v26.0"
+  const version = graphVersion()
   const qs = new URLSearchParams(params)
   const base = `https://graph.facebook.com/${version}/${path}`
   try {
@@ -70,7 +83,7 @@ export async function graph(
     const body = (await res.json().catch(() => null)) as GraphBody | null
     if (!res.ok || !body || body.error) {
       console.warn("[meta-ads] Graph", res.status, body?.error?.code, body?.error?.message, body?.error?.fbtrace_id)
-      return { ok: false, ...explain(res.status, body?.error?.code, body?.error?.error_user_msg) }
+      return { ok: false, ...explain(res.status, body?.error?.code, body?.error?.error_user_msg, use) }
     }
     return { ok: true, body }
   } catch (err) {

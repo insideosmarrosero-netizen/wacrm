@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ImageIcon, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,11 +31,8 @@ import { BRAND } from "@/lib/brand";
 import { uploadAccountMedia } from "@/lib/storage/upload-media";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { Field, Section, inputClass } from "./meta-ads-form-parts";
 import { AD_SIZE, drawArtwork, photoToAd, toJpeg } from "./meta-ads-artwork";
-
-// 16 px text keeps iPhone from zooming into the field.
-const inputClass =
-  "h-11 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
 
 type Fields = Omit<PlanInput, "daily_budget_cents" | "image_path" | "custom_image"> & { daily: string };
 
@@ -373,26 +370,5 @@ export function PlanForm({
         </div>
       </div>
     </div>
-  );
-}
-
-function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3.5 rounded-xl border border-border bg-card p-4">
-      <div>
-        <h3 className="text-lg font-bold text-foreground">{title}</h3>
-        <p className="text-sm text-muted-foreground">{hint}</p>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block min-w-0 space-y-1.5 text-sm font-medium text-foreground">
-      <span className="block">{label}</span>
-      {children}
-    </label>
   );
 }

@@ -24,7 +24,11 @@ and polish.
 - **Plan Meta Ads campaigns (Salud Digna).** The Planificar tab shows the
   month's campaigns on a calendar and creates new ones with budget, dates,
   audience and ad preview. Drafts stay in the CRM; sending one creates it in
-  Meta paused. Needs migration 081 and `META_ADS_PAGE_ID`. Migration 082 is
+  Meta paused. Needs migration 081 and `META_ADS_PAGE_ID`.
+- **Instagram and Facebook posts (Salud Digna).** The Publicaciones tab has a
+  month calendar and schedules posts, stories and reels, which go out by
+  themselves. Needs migration 082, extra token permissions and the per-minute
+  call to `/api/automations/cron`; see `docs/meta-ads.md`. Migration 083 is
   for EBIA only.
 - **Click-to-WhatsApp ad attribution.** When a chat is opened from a
   Facebook / Instagram ad, the `referral` Meta sends on the first message
