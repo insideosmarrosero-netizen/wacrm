@@ -3,9 +3,19 @@
 import type { ReactNode } from "react";
 import { OPS_ENABLED } from "@/lib/operaciones/cartera";
 
-/** Shell for every operations module page: title, subtitle and the EBIA-only gate. */
-export function OpsPage({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
-  if (!OPS_ENABLED) {
+/** Shell for every operations module page: title, subtitle and the EBIA-only gate (skipped with `everyBrand`). */
+export function OpsPage({
+  title,
+  subtitle,
+  everyBrand = false,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  everyBrand?: boolean;
+  children: ReactNode;
+}) {
+  if (!OPS_ENABLED && !everyBrand) {
     return <p className="py-16 text-center text-sm text-muted-foreground">Este módulo no está disponible en este CRM.</p>;
   }
   return (

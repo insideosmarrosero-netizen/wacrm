@@ -13,11 +13,13 @@ import { useAuth } from "@/hooks/use-auth";
 import { findExistingContact } from "@/lib/contacts/dedupe";
 import {
   CSV_TEMPLATE,
+  DUPLICATE_LABEL,
   KINDS,
   LINES,
   PRIORITIES,
   PROSPECT_COLUMNS,
   REGIONS,
+  SIZES,
   STATUSES,
   STATUS_LABEL,
   cleanProspect,
@@ -25,7 +27,10 @@ import {
   ecuadorDigits,
   emptyProspect,
   filterProspects,
+  fold,
+  isClosed,
   parseCsv,
+  parseWorkers,
   pipelineForProspect,
   planImport,
   prospectKey,
@@ -39,21 +44,27 @@ import {
   type ProspectInput,
   type ProspectStatus,
 } from "@/lib/operaciones/prospectos";
+import { PROSPECT_BRAND } from "@/lib/operaciones/prospectos-marca";
 import { parseInternationalPhone } from "@/lib/whatsapp/phone-utils";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { ErrorNote, fieldClass, memberName, useMembers, type Member } from "./shared";
 
 const PAGE = 1000;
+const T = PROSPECT_BRAND.text;
+const COMPANY = PROSPECT_BRAND.company;
+const BY_CITY = PROSPECT_BRAND.place === "city";
 
 async function readAllProspects(): Promise<Prospect[]> {
   const supabase = createClient();
   const out: Prospect[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase
-      .from("prospects")
-      .select(PROSPECT_COLUMNS)
+    let query = supabase.from("prospects").select(PROSPECT_COLUMNS);
+    if (COMPANY) query = query.order("workers", { ascending: false, nullsFirst: false });
+    // An import shares created_at: id keeps the pages from overlapping.
+    const { data, error } = await query
       .order("created_at", { ascending: false })
+      .order("id")
       .range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
     out.push(...((data ?? []) as unknown as Prospect[]));
@@ -98,7 +109,14 @@ function toRow(p: ProspectInput) {
     website: t(c.website),
     source: t(c.source),
     notes: t(c.notes),
+    // Columns that exist only where migration 084 ran.
+    ...(COMPANY ? { ruc: c.ruc ?? null, workers: c.workers ?? null } : {}),
   };
+}
+
+/** Place used to sum up an import: city or region, by brand. */
+function placeOf(p: ProspectInput) {
+  return BY_CITY ? p.city || "Sin ciudad" : p.region || "Sin región";
 }
 
 function webHref(w: string) {
@@ -193,10 +211,10 @@ function ProspectDialog({
       : await supabase.from("prospects").insert({ ...row, account_id: accountId });
     setSaving(false);
     if (error) {
-      toast.error(`No se pudo guardar el prospecto: ${error.message}`);
+      toast.error(`${error.code === "23505" ? "Ya hay una empresa con ese RUC en la lista." : `No se pudo guardar: ${error.message}`}`);
       return;
     }
-    toast.success(initial ? "Prospecto actualizado" : "Prospecto creado");
+    toast.success(initial ? T.updated : T.created);
     onOpenChange(false);
     onSaved();
   };
@@ -210,7 +228,7 @@ function ProspectDialog({
       toast.error(`No se pudo borrar: ${error.message}`);
       return;
     }
-    toast.success("Prospecto borrado");
+    toast.success(T.deleted);
     onOpenChange(false);
     onSaved();
   };
@@ -219,19 +237,34 @@ function ProspectDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-popover text-popover-foreground sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{initial ? "Editar prospecto" : "Nuevo prospecto"}</DialogTitle>
-          <DialogDescription>Institución por contactar. Al convertirla pasa a Contactos.</DialogDescription>
+          <DialogTitle>{initial ? T.editOne : T.newOne}</DialogTitle>
+          <DialogDescription>{T.dialogHint}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="pr-name" label="Nombre" value={form.name} onChange={(v) => set("name", v)} className="sm:col-span-2" />
-          <Field id="pr-person" label="Persona de contacto" value={form.contact_person} onChange={(v) => set("contact_person", v)} />
-          <ListField id="pr-kind" label="Tipo" value={form.kind} options={KINDS} onChange={(v) => set("kind", v)} />
+          <Field id="pr-person" label={T.person} value={form.contact_person} onChange={(v) => set("contact_person", v)} />
+          {COMPANY && (
+            <>
+              <Field id="pr-ruc" label="RUC" value={form.ruc ?? null} onChange={(v) => set("ruc", v)} />
+              <Field
+                id="pr-workers"
+                label="Número de trabajadores"
+                value={form.workers ? String(form.workers) : null}
+                onChange={(v) => set("workers", parseWorkers(v))}
+              />
+            </>
+          )}
+          <ListField id="pr-kind" label={T.kind} value={form.kind} options={KINDS} onChange={(v) => set("kind", v)} />
           <Field id="pr-city" label="Ciudad" value={form.city} onChange={(v) => set("city", v)} />
           <Field id="pr-province" label="Provincia" value={form.province} onChange={(v) => set("province", v)} />
-          <ListField id="pr-region" label="Región" value={form.region} options={REGIONS} onChange={(v) => set("region", v)} />
-          <Field id="pr-sector" label="Sector" value={form.sector} onChange={(v) => set("sector", v)} />
+          {!COMPANY && (
+            <>
+              <ListField id="pr-region" label="Región" value={form.region} options={REGIONS} onChange={(v) => set("region", v)} />
+              <Field id="pr-sector" label="Sector" value={form.sector} onChange={(v) => set("sector", v)} />
+            </>
+          )}
           <fieldset className="space-y-1.5 sm:col-span-2">
-            <legend className="text-sm font-medium">Líneas EBIA sugeridas</legend>
+            <legend className="text-sm font-medium">{T.lines}</legend>
             <div className="flex flex-wrap gap-2">
               {[...LINES, ...lines.filter((l) => !(LINES as readonly string[]).includes(l))].map((l) => {
                 const on = lines.includes(l);
@@ -249,6 +282,16 @@ function ProspectDialog({
               })}
             </div>
           </fieldset>
+          {COMPANY && (
+            <Field id="pr-activity" label="Actividad" value={form.sector} onChange={(v) => set("sector", v)} className="sm:col-span-2" />
+          )}
+          {initial?.representative && (
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              Representante legal: {initial.representative}
+              {initial.representative_role ? ` (${initial.representative_role.toLowerCase()})` : ""}
+              {initial.workers_year ? ` · Trabajadores según el balance ${initial.workers_year}` : ""}
+            </p>
+          )}
           <Field id="pr-wa" label="WhatsApp" value={form.whatsapp} onChange={(v) => set("whatsapp", v)} />
           <Field id="pr-phone" label="Teléfono" value={form.phone} onChange={(v) => set("phone", v)} />
           <Field id="pr-email" label="Correo" type="email" value={form.email} onChange={(v) => set("email", v)} />
@@ -367,7 +410,7 @@ function ImportDialog({
     const blob = new Blob(["\uFEFF" + CSV_TEMPLATE], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "plantilla-prospectos.csv";
+    a.download = T.csvName;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -390,21 +433,20 @@ function ImportDialog({
       saved += Math.min(200, rows.length - i);
     }
     setSaving(false);
-    toast.success(`${saved} prospectos importados`);
+    toast.success(`${saved} ${T.imported}`);
     onOpenChange(false);
     onSaved();
   };
 
-  const regions = plan ? Object.entries(plan.fresh.reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.region || "Sin región"]: (acc[p.region || "Sin región"] ?? 0) + 1 }), {})) : [];
+  const regions = plan ? Object.entries(plan.fresh.reduce<Record<string, number>>((acc, p) => ({ ...acc, [placeOf(p)]: (acc[placeOf(p)] ?? 0) + 1 }), {})) : [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-popover text-popover-foreground sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Importar prospectos desde CSV</DialogTitle>
+          <DialogTitle>Importar {T.many} desde CSV</DialogTitle>
           <DialogDescription>
-            Columnas que reconoce: Nombre, Ciudad, Provincia, Región, Tipo, Sector, Línea EBIA sugerida, Prioridad, Teléfono, WhatsApp, Email, Web, Dirección,
-            Notas, Fuente, Datos verificados y Contacto. Los repetidos (mismo teléfono, o mismo nombre y ciudad) se omiten.
+            {T.importHint}
           </DialogDescription>
         </DialogHeader>
 
@@ -436,9 +478,9 @@ function ImportDialog({
         {plan && (
           <div className="space-y-3">
             <p className="text-sm">
-              <span className="font-semibold">{plan.fresh.length}</span> nuevos
+              <span className="font-semibold">{plan.fresh.length}</span> {COMPANY ? "nuevas" : "nuevos"}
               {plan.duplicates.length ? (
-                <span className="text-muted-foreground"> · {plan.duplicates.length} repetidos se omitirán</span>
+                <span className="text-muted-foreground"> · {plan.duplicates.length} {T.repeated}</span>
               ) : null}
               {regions.length ? <span className="text-muted-foreground"> · {regions.map(([r, n]) => `${r}: ${n}`).join(", ")}</span> : null}
             </p>
@@ -448,8 +490,8 @@ function ImportDialog({
                   <tr>
                     <th className="px-2 py-1.5 font-medium">Nombre</th>
                     <th className="px-2 py-1.5 font-medium">Ciudad</th>
-                    <th className="px-2 py-1.5 font-medium">Tipo</th>
-                    <th className="px-2 py-1.5 font-medium">Líneas</th>
+                    <th className="px-2 py-1.5 font-medium">{T.kind}</th>
+                    <th className="px-2 py-1.5 font-medium">{T.lineColumn}</th>
                     <th className="px-2 py-1.5 font-medium">WhatsApp / teléfono</th>
                   </tr>
                 </thead>
@@ -468,7 +510,7 @@ function ImportDialog({
                       <td className="px-2 py-1.5">{d.row.name}</td>
                       <td className="px-2 py-1.5">{d.row.city}</td>
                       <td className="px-2 py-1.5" colSpan={3}>
-                        Repetido ({d.reason === "telefono" ? "mismo teléfono" : "mismo nombre y ciudad"})
+                        {COMPANY ? "Repetida" : "Repetido"} ({DUPLICATE_LABEL[d.reason]})
                       </td>
                     </tr>
                   ))}
@@ -547,7 +589,8 @@ function ConvertDialog({
      
     setPhone(key ? `+${key}` : "");
     setName(prospect.contact_person ? `${prospect.contact_person} (${prospect.name})` : prospect.name);
-    const pipe = pipelineForProspect(pipelines, prospect.line);
+    // With a single pipeline there is nothing to match: propose it.
+    const pipe = pipelineForProspect(pipelines, prospect.line) ?? (pipelines.length === 1 ? pipelines[0] : null);
     setPipelineId(pipe?.id ?? pipelines[0]?.id ?? "");
     setWithDeal(!!pipe);
     setTitle(`${prospect.name}${splitLines(prospect.line)[0] ? ` · ${splitLines(prospect.line)[0]}` : ""}`);
@@ -584,17 +627,17 @@ function ConvertDialog({
         contactId = data.id as string;
       }
 
-      // 2. Tags ("Prospecto" is created if missing; the others only if they exist).
+      // 2. Tags (the brand tag is created if missing; the others only if they exist).
       const wanted = tagsForProspect(prospect);
       const { data: tagRows } = await supabase.from("tags").select("id, name").in("name", wanted);
       const tagIds = new Map(((tagRows ?? []) as { id: string; name: string }[]).map((t) => [t.name, t.id]));
-      if (!tagIds.has("Prospecto")) {
+      if (!tagIds.has(PROSPECT_BRAND.tag)) {
         const { data } = await supabase
           .from("tags")
-          .insert({ user_id: user.id, account_id: accountId, name: "Prospecto", color: "#14b8a6" })
+          .insert({ user_id: user.id, account_id: accountId, name: PROSPECT_BRAND.tag, color: "#14b8a6" })
           .select("id")
           .single();
-        if (data) tagIds.set("Prospecto", data.id as string);
+        if (data) tagIds.set(PROSPECT_BRAND.tag, data.id as string);
       }
       for (const id of tagIds.values()) {
         // A repeat is a unique violation: harmless, ignore it.
@@ -609,6 +652,10 @@ function ConvertDialog({
       if (withDeal && pipelineId) {
         const stage = stages.filter((s) => s.pipeline_id === pipelineId).sort((a, b) => a.position - b.position)[0];
         if (!stage) throw new Error("el pipeline elegido no tiene etapas");
+        // deals.assigned_to points to profiles.id, not to the auth user.
+        const { data: owner } = assigned
+          ? await supabase.from("profiles").select("id").eq("user_id", assigned).maybeSingle()
+          : { data: null };
         const { data, error } = await supabase
           .from("deals")
           .insert({
@@ -620,7 +667,7 @@ function ConvertDialog({
             title: title.trim() || prospect.name,
             value: 0,
             status: "open",
-            assigned_to: assigned || null,
+            assigned_to: (owner?.id as string | undefined) ?? null,
             notes: prospect.notes,
           })
           .select("id")
@@ -640,7 +687,7 @@ function ConvertDialog({
           assigned_to: assigned || null,
         })
         .eq("id", prospect.id);
-      if (error) throw new Error(`prospecto: ${error.message}`);
+      if (error) throw new Error(`${T.one}: ${error.message}`);
 
       toast.success(
         `${existing ? "Enlazado al contacto existente" : "Contacto creado"}${dealId ? " y negocio abierto" : ""}: ${prospect.name}`,
@@ -660,7 +707,7 @@ function ConvertDialog({
         <DialogHeader>
           <DialogTitle>Convertir en contacto</DialogTitle>
           <DialogDescription>
-            {prospect?.name}. Si ya hay un contacto con ese número, se enlaza a él. Se guarda una nota con los datos del prospecto.
+            {prospect?.name}. Si ya hay un contacto con ese número, se enlaza a él. Se guarda una nota con los datos de la ficha.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -744,12 +791,21 @@ function Row({
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-sm font-medium text-foreground">{p.name}</span>
           {p.priority && <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", PRIORITY_TONE[p.priority] ?? PRIORITY_TONE.Baja)}>{p.priority}</span>}
+          {isClosed(p) && (
+            <span className="rounded-full border border-red-500/40 px-2 py-0.5 text-[11px] text-red-600 dark:text-red-400" title={p.legal_status ?? undefined}>
+              Ya no está activa
+            </span>
+          )}
         </div>
         <p className="truncate text-xs text-muted-foreground">
-          {[p.kind, p.city, p.region, p.contact_person].filter(Boolean).join(" · ")}
+          {[p.kind, p.city, BY_CITY ? null : p.region, p.workers ? `${p.workers} trabajadores` : null, p.contact_person].filter(Boolean).join(" · ")}
           {p.assigned_to ? ` · ${memberName(members, p.assigned_to)}` : ""}
         </p>
-        {(p.whatsapp || p.phone) && <p className="truncate text-xs text-muted-foreground">{[p.whatsapp, p.phone].filter(Boolean).join(" · ")}</p>}
+        {(p.whatsapp || p.phone || p.ruc) && <p className="truncate text-xs text-muted-foreground">{[p.whatsapp, p.phone, p.ruc ? `RUC ${p.ruc}` : null].filter(Boolean).join(" · ")}</p>}
+        {COMPANY && p.sector && <p className="truncate text-xs text-muted-foreground">{p.sector}</p>}
+        {p.representative && !p.contact_person && (
+          <p className="truncate text-xs text-muted-foreground">Falta el contacto de Talento Humano · Representante: {p.representative}</p>
+        )}
         {splitLines(p.line).length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {splitLines(p.line).map((l) => (
@@ -813,7 +869,7 @@ function Row({
 
 // ---------------------------------------------------------------- tab
 
-const NO_FILTER: ProspectFilter = { q: "", region: "", line: "", kind: "", priority: "", status: "abiertos", assigned: "" };
+const NO_FILTER: ProspectFilter = { q: "", region: "", line: "", kind: "", priority: "", status: "abiertos", assigned: "", city: "", size: "", contact: "" };
 
 export function ProspectosTab() {
   const { accountId, isViewer } = useAuth();
@@ -847,7 +903,7 @@ export function ProspectosTab() {
       setError(null);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setError(/prospects/.test(msg) && /does not exist|schema cache/i.test(msg) ? "Falta crear la tabla de prospectos en la base de datos (migración 072)." : msg);
+      setError(/prospects|ruc|workers/.test(msg) && /does not exist|schema cache/i.test(msg) ? `Falta preparar la tabla en la base de datos (migración ${PROSPECT_BRAND.migration}).` : msg);
     } finally {
       setBusy(false);
     }
@@ -862,6 +918,11 @@ export function ProspectosTab() {
   const filtered = useMemo(() => filterProspects(all, f), [all, f]);
   const kinds = useMemo(() => [...new Set(all.map((p) => p.kind).filter((k): k is string => !!k))].sort((a, b) => a.localeCompare(b, "es")), [all]);
   const regions = useMemo(() => [...new Set([...REGIONS.filter((r) => r !== "Otra"), ...all.map((p) => p.region).filter((r): r is string => !!r)])], [all]);
+  const cities = useMemo(() => {
+    const byKey = new Map<string, string>();
+    for (const p of all) if (p.city && !byKey.has(fold(p.city))) byKey.set(fold(p.city), p.city);
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b, "es"));
+  }, [all]);
   const lines = useMemo(() => [...new Set([...LINES, ...all.flatMap((p) => splitLines(p.line))])], [all]);
   const count = (s: ProspectStatus) => all.filter((p) => p.status === s).length;
   const setFilter = <K extends keyof ProspectFilter>(k: K, v: ProspectFilter[K]) => {
@@ -884,7 +945,7 @@ export function ProspectosTab() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Instituciones por contactar, por región y línea EBIA. Cuando una responde, conviértela: pasa a Contactos y, si quieres, abre el negocio en su pipeline.
+          {T.intro}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={load} disabled={busy}>
@@ -906,26 +967,26 @@ export function ProspectosTab() {
                 disabled={!rows}
               >
                 <Plus className="mr-1.5 h-4 w-4" />
-                Nuevo prospecto
+                {T.newOne}
               </Button>
             </>
           )}
         </div>
       </div>
 
-      {error && <ErrorNote text={`No se pudieron cargar los prospectos: ${error}`} />}
+      {error && <ErrorNote text={`No se pudo cargar la lista: ${error}`} />}
 
       {rows == null && !error ? (
-        <p className="py-16 text-center text-sm text-muted-foreground">Cargando prospectos…</p>
+        <p className="py-16 text-center text-sm text-muted-foreground">Cargando {T.many}…</p>
       ) : rows != null ? (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Kpi label="Por gestionar" value={all.filter((p) => p.status !== "descartado" && p.status !== "convertido").length} active={f.status === "abiertos"} onClick={() => pickStatus("abiertos")} />
-            <Kpi label="Nuevos" value={count("nuevo")} active={f.status === "nuevo"} onClick={() => pickStatus("nuevo")} />
-            <Kpi label="Contactados" value={count("contactado")} active={f.status === "contactado"} onClick={() => pickStatus("contactado")} tone="text-sky-700 dark:text-sky-400" />
-            <Kpi label="Interesados" value={count("interesado")} active={f.status === "interesado"} onClick={() => pickStatus("interesado")} tone="text-amber-700 dark:text-amber-400" />
-            <Kpi label="Convertidos" value={count("convertido")} active={f.status === "convertido"} onClick={() => pickStatus("convertido")} tone="text-emerald-700 dark:text-emerald-400" />
-            <Kpi label="Descartados" value={count("descartado")} active={f.status === "descartado"} onClick={() => pickStatus("descartado")} />
+            <Kpi label={`${STATUS_LABEL.nuevo}s`} value={count("nuevo")} active={f.status === "nuevo"} onClick={() => pickStatus("nuevo")} />
+            <Kpi label={`${STATUS_LABEL.contactado}s`} value={count("contactado")} active={f.status === "contactado"} onClick={() => pickStatus("contactado")} tone="text-sky-700 dark:text-sky-400" />
+            <Kpi label={`${STATUS_LABEL.interesado}s`} value={count("interesado")} active={f.status === "interesado"} onClick={() => pickStatus("interesado")} tone="text-amber-700 dark:text-amber-400" />
+            <Kpi label={`${STATUS_LABEL.convertido}s`} value={count("convertido")} active={f.status === "convertido"} onClick={() => pickStatus("convertido")} tone="text-emerald-700 dark:text-emerald-400" />
+            <Kpi label={`${STATUS_LABEL.descartado}s`} value={count("descartado")} active={f.status === "descartado"} onClick={() => pickStatus("descartado")} />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -937,24 +998,53 @@ export function ProspectosTab() {
               aria-label="Buscar"
               className="h-9 w-full sm:w-64"
             />
-            <select className={cn(fieldClass, "w-auto")} value={f.region} onChange={(e) => setFilter("region", e.target.value)} aria-label="Región">
-              <option value="">Todas las regiones</option>
-              {regions.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-            <select className={cn(fieldClass, "w-auto")} value={f.line} onChange={(e) => setFilter("line", e.target.value)} aria-label="Línea EBIA">
-              <option value="">Todas las líneas</option>
+            {BY_CITY ? (
+              <select className={cn(fieldClass, "w-auto")} value={f.city} onChange={(e) => setFilter("city", e.target.value)} aria-label="Ciudad">
+                <option value="">Todas las ciudades</option>
+                {cities.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select className={cn(fieldClass, "w-auto")} value={f.region} onChange={(e) => setFilter("region", e.target.value)} aria-label="Región">
+                <option value="">Todas las regiones</option>
+                {regions.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            )}
+            {COMPANY && (
+              <select className={cn(fieldClass, "w-auto")} value={f.size} onChange={(e) => setFilter("size", e.target.value)} aria-label="Tamaño">
+                <option value="">Todos los tamaños</option>
+                {SIZES.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.label}
+                  </option>
+                ))}
+                <option value="__none">Sin dato de trabajadores</option>
+              </select>
+            )}
+            {COMPANY && (
+              <select className={cn(fieldClass, "w-auto")} value={f.contact} onChange={(e) => setFilter("contact", e.target.value)} aria-label={T.person}>
+                <option value="">Con y sin contacto</option>
+                <option value="con">Con contacto de Talento Humano</option>
+                <option value="sin">Falta el contacto</option>
+              </select>
+            )}
+            <select className={cn(fieldClass, "w-auto")} value={f.line} onChange={(e) => setFilter("line", e.target.value)} aria-label={T.lineColumn}>
+              <option value="">{T.allLines}</option>
               {lines.map((l) => (
                 <option key={l} value={l}>
                   {l}
                 </option>
               ))}
             </select>
-            <select className={cn(fieldClass, "w-auto")} value={f.kind} onChange={(e) => setFilter("kind", e.target.value)} aria-label="Tipo">
-              <option value="">Todos los tipos</option>
+            <select className={cn(fieldClass, "w-auto")} value={f.kind} onChange={(e) => setFilter("kind", e.target.value)} aria-label={T.kind}>
+              <option value="">{T.allKinds}</option>
               {kinds.map((k) => (
                 <option key={k} value={k}>
                   {k}
@@ -1010,7 +1100,7 @@ export function ProspectosTab() {
               ))
             ) : (
               <p className="py-12 text-center text-sm text-muted-foreground">
-                {all.length ? "Ningún prospecto coincide con estos filtros." : "Todavía no hay prospectos. Importa un CSV o agrega uno a mano."}
+                {all.length ? T.noneMatch : T.empty}
               </p>
             )}
           </div>
