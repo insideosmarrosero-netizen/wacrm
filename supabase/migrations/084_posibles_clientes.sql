@@ -6,6 +6,9 @@
 -- Compañías y se actualizan solas (docs/posibles-clientes.md):
 --   expediente, representative, representative_role, workers_year (año del
 --   balance de donde sale workers) y legal_status (situación legal).
+-- entity (compania, persona, cooperativa) y establishments (locales
+-- abiertos según el SRI) quedan listas para personas naturales y
+-- cooperativas, que no publican su número de trabajadores.
 --
 -- Para la base de Salud Digna, que NO lleva la 072: esa migración redefine
 -- redeem_invitation con tablas que solo tiene EBIA. Aquí la tabla es la
@@ -62,6 +65,8 @@ ALTER TABLE prospects ADD COLUMN IF NOT EXISTS representative text;
 ALTER TABLE prospects ADD COLUMN IF NOT EXISTS representative_role text;
 ALTER TABLE prospects ADD COLUMN IF NOT EXISTS workers_year smallint;
 ALTER TABLE prospects ADD COLUMN IF NOT EXISTS legal_status text;
+ALTER TABLE prospects ADD COLUMN IF NOT EXISTS entity text CHECK (entity IN ('compania', 'persona', 'cooperativa'));
+ALTER TABLE prospects ADD COLUMN IF NOT EXISTS establishments smallint;
 
 -- Una empresa, una fila.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_prospects_ruc ON prospects(account_id, ruc) WHERE ruc IS NOT NULL;
