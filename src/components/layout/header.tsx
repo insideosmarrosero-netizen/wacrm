@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ModeToggle } from "@/components/layout/mode-toggle";
+import { OPS_ENABLED } from "@/lib/operaciones/cartera";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
@@ -30,7 +31,7 @@ const pageTitles: Record<string, string> = {
   "/agenda": "agenda",
   "/correo": "email",
   "/tareas": "tasks",
-  "/prospectos": "prospects",
+  "/prospectos": OPS_ENABLED ? "prospects" : "potentialClients",
   "/cartera": "portfolio",
   "/clientes": "clients",
   "/oportunidades": "opportunities",

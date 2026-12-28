@@ -24,6 +24,13 @@ and polish.
   `message.received` outbound webhook carries a `referral` object. The ad
   tags fire `tag_added` automations, so a per-campaign welcome flow needs
   no code.
+- **Posibles clientes in the Salud Digna CRM.** The EBIA prospects list,
+  adapted to target companies: sector, city, RUC, number of workers and
+  WorkCare services, with CSV import, filters and conversion to a contact
+  and deal. Needs migration 084 (do not apply 072 there: its
+  `redeem_invitation` reads EBIA-only tables). EBIA keeps its own list.
+- **Prospects: converting with a deal and an adviser failed.** The deal was
+  saved with the wrong adviser id and rejected. Fixed for both CRMs.
 
 ## [0.8.1] — 2026-07-10
 

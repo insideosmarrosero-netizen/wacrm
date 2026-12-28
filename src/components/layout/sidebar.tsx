@@ -180,6 +180,7 @@ const navGroups: NavGroup[] = OPS_ENABLED
           { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
           { href: "/notifications", labelKey: "notifications", icon: Bell },
           { href: "/contacts", labelKey: "contacts", icon: Users },
+          { href: "/prospectos", labelKey: "potentialClients", icon: Target },
           { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
           { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
           { href: "/automations", labelKey: "automations", icon: Zap },

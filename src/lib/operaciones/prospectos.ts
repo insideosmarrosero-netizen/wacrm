@@ -1,17 +1,22 @@
+import { PROSPECT_BRAND } from "./prospectos-marca";
+
 /**
- * Prospectos (EBIA): constants and pure helpers for the prospects list —
+ * Prospectos (EBIA) / Posibles clientes (Salud Digna): constants and pure helpers for the prospects list —
  * CSV parsing and column mapping, Ecuador phone normalization, region
- * inference, duplicate detection, filtering and conversion hints.
+ * inference, duplicate detection, filtering and conversion hints. What
+ * differs between brands lives in prospectos-marca.ts.
  */
 
 export type ProspectStatus = "nuevo" | "contactado" | "interesado" | "descartado" | "convertido";
 
+const o = PROSPECT_BRAND.company ? "a" : "o"; // "empresa" / "prospecto"
+
 export const STATUSES: { id: ProspectStatus; label: string }[] = [
-  { id: "nuevo", label: "Nuevo" },
-  { id: "contactado", label: "Contactado" },
-  { id: "interesado", label: "Interesado" },
-  { id: "descartado", label: "Descartado" },
-  { id: "convertido", label: "Convertido" },
+  { id: "nuevo", label: `Nuev${o}` },
+  { id: "contactado", label: `Contactad${o}` },
+  { id: "interesado", label: `Interesad${o}` },
+  { id: "descartado", label: `Descartad${o}` },
+  { id: "convertido", label: `Convertid${o}` },
 ];
 
 export const STATUS_LABEL: Record<ProspectStatus, string> = Object.fromEntries(STATUSES.map((s) => [s.id, s.label])) as Record<
@@ -21,30 +26,19 @@ export const STATUS_LABEL: Record<ProspectStatus, string> = Object.fromEntries(S
 
 export const REGIONS = ["Austro", "Sierra Centro", "Quito", "Guayas", "Manta", "Otra"] as const;
 
-export const LINES = [
-  "Imagen médica",
-  "Imagen veterinaria",
-  "ASTRA PACS",
-  "Medios de contraste",
-  "Mantenimiento y soporte",
-  "Insumos",
-  "Asesoría regulatoria",
-  "Training center",
-] as const;
+export const LINES = PROSPECT_BRAND.lines;
 
-export const KINDS = [
-  "Clínica",
-  "Hospital",
-  "Centro de imagen",
-  "Consultorio",
-  "Laboratorio",
-  "Veterinaria",
-  "Hospital veterinario",
-  "Odontología",
-  "Otro",
-] as const;
+export const KINDS = PROSPECT_BRAND.kinds;
 
 export const PRIORITIES = ["Alta", "Media", "Baja"] as const;
+
+/** Company sizes by number of workers. */
+export const SIZES = [
+  { id: "micro", label: "1 a 9 trabajadores", min: 1, max: 9 },
+  { id: "pequena", label: "10 a 49 trabajadores", min: 10, max: 49 },
+  { id: "mediana", label: "50 a 199 trabajadores", min: 50, max: 199 },
+  { id: "grande", label: "200 o más trabajadores", min: 200, max: Infinity },
+] as const;
 
 /** Pipeline name fragment for each line, when it differs from the line. */
 const PIPELINE_FOR_LINE: Record<string, string> = {
@@ -79,6 +73,9 @@ export interface Prospect {
   contacted_at: string | null;
   converted_at: string | null;
   created_at: string;
+  /** Only where PROSPECT_BRAND.company (migration 084). */
+  ruc?: string | null;
+  workers?: number | null;
 }
 
 /** The editable fields of a prospect (what a form or a CSV row fills in). */
@@ -101,10 +98,13 @@ export type ProspectInput = Pick<
   | "website"
   | "source"
   | "notes"
+  | "ruc"
+  | "workers"
 >;
 
 export const PROSPECT_COLUMNS =
-  "id, name, contact_person, priority, sector, address, verified, city, province, region, kind, line, phone, whatsapp, phone_normalized, email, website, source, notes, status, assigned_to, contact_id, deal_id, contacted_at, converted_at, created_at";
+  "id, name, contact_person, priority, sector, address, verified, city, province, region, kind, line, phone, whatsapp, phone_normalized, email, website, source, notes, status, assigned_to, contact_id, deal_id, contacted_at, converted_at, created_at" +
+  (PROSPECT_BRAND.company ? ", ruc, workers" : "");
 
 // ---------------------------------------------------------------- CSV
 
@@ -176,7 +176,8 @@ export function fold(s: string): string {
 type Field = keyof ProspectInput;
 
 /** Header aliases (folded) → field. The first matching column wins. */
-const HEADER_ALIASES: [Field, string[]][] = [
+const HEADER_ALIASES: [Field, readonly string[]][] = [
+  ...(PROSPECT_BRAND.headerAliases as [Field, readonly string[]][]),
   ["name", ["nombre", "name", "razon social", "empresa", "establecimiento", "negocio", "institucion", "prospecto"]],
   ["contact_person", ["contacto", "persona de contacto", "responsable", "director", "doctor", "medico", "encargado"]],
   ["city", ["ciudad", "city", "canton", "localidad"]],
@@ -256,12 +257,39 @@ export function rowsToProspects(rows: string[][]): ProspectInput[] {
       if (!field || !v) return;
       if (field === "name") p.name = v;
       else if (field === "notes" && p.notes) p.notes = `${p.notes} · ${v}`;
+      else if (field === "workers") p.workers = parseWorkers(v);
       else p[field] = v;
     });
     if (!p.name.trim()) continue;
     out.push(cleanProspect(p));
   }
   return out;
+}
+
+/**
+ * RUC as 13 digits. Excel drops the leading zero of provinces 01 to 09, so
+ * 12 digits get it back. Anything else stays as written, to be corrected.
+ */
+export function normalizeRuc(raw: string | null | undefined): string | null {
+  const t = raw?.trim() ?? "";
+  if (!t) return null;
+  const d = t.replace(/[\s-]/g, "");
+  if (/^\d{13}$/.test(d)) return d;
+  if (/^\d{12}$/.test(d)) return `0${d}`;
+  return t;
+}
+
+/** The RUC when it is complete, for spotting repeats. */
+export function rucKey(p: Pick<ProspectInput, "ruc">): string {
+  const r = normalizeRuc(p.ruc) ?? "";
+  return /^\d{13}$/.test(r) ? r : "";
+}
+
+/** "120", "1.200" or "50 a 100" (takes the lower end) → number of workers. */
+export function parseWorkers(raw: string): number | null {
+  const m = raw.match(/\d{1,3}(?:[.,]\d{3})+(?!\d)|\d+/);
+  const n = m ? Number(m[0].replace(/[.,]/g, "")) : 0;
+  return n > 0 && n <= 1_000_000 ? n : null;
 }
 
 /** Normalizes lines, region, priority and phones of one prospect. */
@@ -285,6 +313,7 @@ export function cleanProspect(p: ProspectInput): ProspectInput {
     phone: phone ? formatPhone(phone) : null,
     whatsapp: whatsapp ? formatPhone(whatsapp) : null,
     website: p.website ? p.website.trim() : null,
+    ...(PROSPECT_BRAND.company ? { ruc: normalizeRuc(p.ruc), workers: p.workers ?? null } : {}),
   };
 }
 
@@ -337,6 +366,7 @@ export function waLink(p: Pick<ProspectInput, "whatsapp" | "phone">): string | n
 /** One line label for a free-text line ("Imagen médica (RX)" → "Imagen médica"). */
 export function normalizeLine(raw: string, kind?: string | null): string {
   const f = fold(raw);
+  if (PROSPECT_BRAND.company) return normalizeService(raw, f);
   const vet = /veterin|vet\b|mascota/.test(`${f} ${fold(kind ?? "")}`);
   if (/pacs|astra|voyager/.test(f)) return "ASTRA PACS";
   if (/contraste/.test(f)) return "Medios de contraste";
@@ -347,6 +377,20 @@ export function normalizeLine(raw: string, kind?: string | null): string {
   if (/veterin/.test(f)) return "Imagen veterinaria";
   if (/\brx\b|rayos|radiolog|imagen|tomograf|fluoro|mamogra|ecograf|arco en c|humano|medic/.test(f))
     return vet ? "Imagen veterinaria" : "Imagen médica";
+  return raw.trim();
+}
+
+/** One WorkCare service for a free-text one ("examen preocupacional" → "Exámenes ocupacionales"). */
+function normalizeService(raw: string, f: string): string {
+  const known = LINES.find((l) => fold(l) === f);
+  if (known) return known;
+  if (/\bsst\b|seguridad y salud|plan de prevencion/.test(f)) return "Plan SST";
+  if (/unidad movil|brigada/.test(f)) return "Unidad móvil";
+  if (/capacit|curso|formacion/.test(f)) return "Capacitaciones";
+  if (/ocupacional/.test(f)) return "Exámenes ocupacionales";
+  if (/laborator/.test(f)) return "Laboratorio";
+  if (/\brx\b|rayos|ecograf|radiograf/.test(f)) return "Rayos X y ecografía";
+  if (/consulta/.test(f)) return "Consultas médicas";
   return raw.trim();
 }
 
@@ -468,28 +512,40 @@ export function nameCityKey(p: Pick<ProspectInput, "name" | "city">): string {
   return `${fold(p.name)}|${fold(p.city ?? "")}`;
 }
 
+export type DuplicateReason = "ruc" | "telefono" | "nombre";
+
+export const DUPLICATE_LABEL: Record<DuplicateReason, string> = {
+  ruc: "mismo RUC",
+  telefono: "mismo teléfono",
+  nombre: "mismo nombre y ciudad",
+};
+
 export interface ImportPlan {
   fresh: ProspectInput[];
-  duplicates: { row: ProspectInput; reason: "telefono" | "nombre" }[];
+  duplicates: { row: ProspectInput; reason: DuplicateReason }[];
 }
 
 /**
  * Splits incoming prospects into new ones and repeats — repeated against
  * what is already saved or against an earlier row of the same file — by
- * phone, or by name + city.
+ * RUC, phone, or name + city.
  */
-export function planImport(incoming: ProspectInput[], existing: Pick<ProspectInput, "name" | "city" | "whatsapp" | "phone">[]): ImportPlan {
+export function planImport(incoming: ProspectInput[], existing: Pick<ProspectInput, "name" | "city" | "whatsapp" | "phone" | "ruc">[]): ImportPlan {
   const phones = new Set(existing.map(prospectKey).filter(Boolean));
   const names = new Set(existing.map(nameCityKey));
+  const rucs = new Set(existing.map(rucKey).filter(Boolean));
   const plan: ImportPlan = { fresh: [], duplicates: [] };
   for (const row of incoming) {
     const key = prospectKey(row);
     const nk = nameCityKey(row);
-    if (key && phones.has(key)) plan.duplicates.push({ row, reason: "telefono" });
+    const ruc = rucKey(row);
+    if (ruc && rucs.has(ruc)) plan.duplicates.push({ row, reason: "ruc" });
+    else if (key && phones.has(key)) plan.duplicates.push({ row, reason: "telefono" });
     else if (names.has(nk)) plan.duplicates.push({ row, reason: "nombre" });
     else {
       plan.fresh.push(row);
       if (key) phones.add(key);
+      if (ruc) rucs.add(ruc);
       names.add(nk);
     }
   }
@@ -506,13 +562,20 @@ export interface ProspectFilter {
   priority: string;
   status: ProspectStatus | "" | "abiertos";
   assigned: string;
+  city?: string;
+  /** Id from SIZES, or "__none" for companies without the number. */
+  size?: string;
 }
 
 export function filterProspects<T extends Prospect>(rows: T[], f: ProspectFilter): T[] {
   const q = fold(f.q);
   const qDigits = f.q.replace(/\D/g, "");
+  const size = SIZES.find((x) => x.id === f.size);
   return rows.filter((p) => {
     if (f.region && (p.region ?? "") !== f.region) return false;
+    if (f.city && fold(p.city ?? "") !== fold(f.city)) return false;
+    if (f.size === "__none" && p.workers) return false;
+    if (size && !(p.workers && p.workers >= size.min && p.workers <= size.max)) return false;
     if (f.line && !splitLines(p.line).includes(f.line)) return false;
     if (f.priority && (p.priority ?? "") !== f.priority) return false;
     if (f.kind && (p.kind ?? "") !== f.kind) return false;
@@ -522,7 +585,7 @@ export function filterProspects<T extends Prospect>(rows: T[], f: ProspectFilter
     if (f.assigned && f.assigned !== "__none" && p.assigned_to !== f.assigned) return false;
     if (q) {
       const hay = fold([p.name, p.contact_person, p.city, p.kind, p.address, p.notes].filter(Boolean).join(" "));
-      const phoneHit = qDigits.length >= 4 && `${p.phone ?? ""}${p.whatsapp ?? ""}`.replace(/\D/g, "").includes(qDigits);
+      const phoneHit = qDigits.length >= 4 && `${p.phone ?? ""}${p.whatsapp ?? ""}${p.ruc ?? ""}`.replace(/\D/g, "").includes(qDigits);
       if (!hay.includes(q) && !phoneHit) return false;
     }
     return true;
@@ -549,7 +612,8 @@ export function pipelineForProspect<T extends { id: string; name: string }>(pipe
 
 /** Tags to put on the contact created from a prospect. */
 export function tagsForProspect(p: Pick<ProspectInput, "line" | "kind">): string[] {
-  const tags = ["Prospecto"];
+  const tags = [PROSPECT_BRAND.tag];
+  if (PROSPECT_BRAND.company) return tags;
   const f = fold(`${p.line ?? ""} ${p.kind ?? ""}`);
   if (/veterin/.test(f)) tags.push("Cliente Veterinario");
   else if (/clinic|hospital|imagen|consultorio|laboratorio|odonto/.test(f)) tags.push("Cliente Médico");
@@ -559,9 +623,11 @@ export function tagsForProspect(p: Pick<ProspectInput, "line" | "kind">): string
 /** The note saved on the new contact with what the prospect sheet knew. */
 export function conversionNote(p: ProspectInput): string {
   const parts = [
-    "Convertido desde Prospectos.",
-    p.kind && `Tipo: ${p.kind}${p.sector ? ` (${p.sector})` : ""}`,
-    p.line && `Línea sugerida: ${p.line}`,
+    PROSPECT_BRAND.text.convertedNote,
+    p.ruc && `RUC: ${p.ruc}`,
+    p.workers && `Trabajadores: ${p.workers}`,
+    p.kind && `${PROSPECT_BRAND.text.kind}: ${p.kind}${p.sector ? ` (${p.sector})` : ""}`,
+    p.line && `${PROSPECT_BRAND.company ? "Servicios sugeridos" : "Línea sugerida"}: ${p.line}`,
     p.priority && `Prioridad: ${p.priority}`,
     [p.city, p.province].filter(Boolean).length ? `Ubicación: ${[p.city, p.province].filter(Boolean).join(", ")}` : null,
     p.region && `Región: ${p.region}`,
@@ -577,6 +643,4 @@ export function conversionNote(p: ProspectInput): string {
 }
 
 /** Template the import dialog offers for download. */
-export const CSV_TEMPLATE =
-  "Nombre,Ciudad,Provincia,Tipo,Sector,Línea EBIA sugerida,Prioridad,Teléfono,WhatsApp,Email,Web,Dirección,Por qué / notas,Fuente,Datos verificados,Contacto\n" +
-  '"Clínica Ejemplo",Cuenca,Azuay,Clínica,Privado,"Imagen médica, ASTRA PACS",Alta,(07) 283 4567,099 123 4567,info@ejemplo.com,ejemplo.com,Av. Solano 1-23,Ampliará su área de imagen,Google Maps,Sí,Dra. Ana Pérez\n';
+export const CSV_TEMPLATE = PROSPECT_BRAND.csvTemplate;

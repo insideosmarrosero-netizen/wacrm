@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   cleanProspect,
   ecuadorDigits,
@@ -15,6 +15,11 @@ import {
   waLink,
   type Prospect,
 } from "./prospectos";
+
+// These cases are EBIA's; Salud Digna's are in prospectos-salud-digna.test.ts.
+vi.hoisted(() => {
+  process.env.NEXT_PUBLIC_BRAND = "ebia";
+});
 
 describe("parseCsv", () => {
   it("reads commas, quotes, escaped quotes and CRLF", () => {
