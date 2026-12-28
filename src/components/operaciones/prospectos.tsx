@@ -14,6 +14,7 @@ import { findExistingContact } from "@/lib/contacts/dedupe";
 import {
   CSV_TEMPLATE,
   DUPLICATE_LABEL,
+  ENTITIES,
   KINDS,
   LINES,
   PRIORITIES,
@@ -791,6 +792,9 @@ function Row({
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-sm font-medium text-foreground">{p.name}</span>
           {p.priority && <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", PRIORITY_TONE[p.priority] ?? PRIORITY_TONE.Baja)}>{p.priority}</span>}
+          {p.entity && p.entity !== "compania" && (
+            <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{ENTITIES.find((x) => x.id === p.entity)?.label}</span>
+          )}
           {isClosed(p) && (
             <span className="rounded-full border border-red-500/40 px-2 py-0.5 text-[11px] text-red-600 dark:text-red-400" title={p.legal_status ?? undefined}>
               Ya no está activa
@@ -798,7 +802,7 @@ function Row({
           )}
         </div>
         <p className="truncate text-xs text-muted-foreground">
-          {[p.kind, p.city, BY_CITY ? null : p.region, p.workers ? `${p.workers} trabajadores` : null, p.contact_person].filter(Boolean).join(" · ")}
+          {[p.kind, p.city, BY_CITY ? null : p.region, p.workers ? `${p.workers} trabajadores` : null, p.establishments ? `${p.establishments} ${p.establishments === 1 ? "local" : "locales"}` : null, p.contact_person].filter(Boolean).join(" · ")}
           {p.assigned_to ? ` · ${memberName(members, p.assigned_to)}` : ""}
         </p>
         {(p.whatsapp || p.phone || p.ruc) && <p className="truncate text-xs text-muted-foreground">{[p.whatsapp, p.phone, p.ruc ? `RUC ${p.ruc}` : null].filter(Boolean).join(" · ")}</p>}
@@ -869,7 +873,7 @@ function Row({
 
 // ---------------------------------------------------------------- tab
 
-const NO_FILTER: ProspectFilter = { q: "", region: "", line: "", kind: "", priority: "", status: "abiertos", assigned: "", city: "", size: "", contact: "" };
+const NO_FILTER: ProspectFilter = { q: "", region: "", line: "", kind: "", priority: "", status: "abiertos", assigned: "", city: "", size: "", contact: "", entity: "" };
 
 export function ProspectosTab() {
   const { accountId, isViewer } = useAuth();
@@ -1026,6 +1030,16 @@ export function ProspectosTab() {
                   </option>
                 ))}
                 <option value="__none">Sin dato de trabajadores</option>
+              </select>
+            )}
+            {COMPANY && (
+              <select className={cn(fieldClass, "w-auto")} value={f.entity} onChange={(e) => setFilter("entity", e.target.value)} aria-label="Tipo de empleador">
+                <option value="">Todos los tipos</option>
+                {ENTITIES.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.label}
+                  </option>
+                ))}
               </select>
             )}
             {COMPANY && (

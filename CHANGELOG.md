@@ -33,6 +33,11 @@ and polish.
   lists of the Superintendencia de Compañías, through the new
   `POST /api/v1/prospects/sync` (scope `prospects:write`); setup in
   `docs/posibles-clientes.md`.
+- **Posibles clientes: people and cooperatives.** The weekly refresh also
+  brings people with a RUC (required to keep accounts and with two or more
+  open premises, or special taxpayers) and cooperatives, from the public lists
+  of the SRI and the SEPS, with a filter by type. Uses columns that migration
+  084 already creates.
 - **Prospects: converting with a deal and an adviser failed.** The deal was
   saved with the wrong adviser id and rejected. Fixed for both CRMs.
 

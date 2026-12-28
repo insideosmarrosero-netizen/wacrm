@@ -1,7 +1,7 @@
 name: Posibles clientes
 
 # Trae cada lunes a las 6:00 de Ecuador las empresas de la zona desde las
-# listas públicas de la Superintendencia de Compañías y las envía al CRM de
+# listas públicas de Supercias, el SRI y la SEPS y las envía al CRM de
 # Salud Digna. También se puede lanzar a mano. Ver docs/posibles-clientes.md.
 
 on:
