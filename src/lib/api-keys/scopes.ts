@@ -22,6 +22,7 @@ export const API_SCOPES = [
   'broadcasts:send',
   'webhooks:manage',
   'cron:run',
+  'prospects:write',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -36,6 +37,7 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'broadcasts:send': 'Launch broadcast campaigns',
   'webhooks:manage': 'Register and manage outbound event webhooks',
   'cron:run': 'Run the scheduled jobs (automation waits, time-based triggers, flow timeouts)',
+  'prospects:write': 'Add and refresh target companies (weekly sync)',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */
