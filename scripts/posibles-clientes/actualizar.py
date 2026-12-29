@@ -17,6 +17,7 @@ import io
 import json
 import os
 import re
+import ssl
 import sys
 import tempfile
 import urllib.request
@@ -55,10 +56,18 @@ LOTE = 200
 MINIMO_ESPERADO = 500
 
 
+def abrir(pedido, espera):
+    """Para las fuentes públicas. El servidor del ranking solo acepta cifrados
+    antiguos que Python excluye; el certificado se sigue verificando."""
+    contexto = ssl.create_default_context()
+    contexto.set_ciphers("DEFAULT")
+    return urllib.request.urlopen(pedido, timeout=espera, context=contexto)
+
+
 def bajar(url, carpeta):
     destino = os.path.join(carpeta, url.rsplit("/", 1)[1])
     print("Bajando", url)
-    with urllib.request.urlopen(url, timeout=300) as r, open(destino, "wb") as f:
+    with abrir(url, 300) as r, open(destino, "wb") as f:
         while bloque := r.read(1 << 20):
             f.write(bloque)
     return destino
@@ -66,7 +75,7 @@ def bajar(url, carpeta):
 
 def bajar_seps(carpeta):
     """El enlace de descarga, con su usuario público, se lee de la propia página."""
-    with urllib.request.urlopen(SEPS, timeout=60) as r:
+    with abrir(SEPS, 60) as r:
         pagina = r.read().decode("utf-8", "replace")
     enlace = re.search(r"https://([^\s\"'@/]+)@([^\s\"']+\.xlsx)", pagina)
     if not enlace:
@@ -75,7 +84,7 @@ def bajar_seps(carpeta):
     pedido = urllib.request.Request("https://" + enlace[2], headers={"Authorization": f"Basic {permiso}"})
     destino = os.path.join(carpeta, "seps.xlsx")
     print("Bajando el catastro de la SEPS")
-    with urllib.request.urlopen(pedido, timeout=300) as r, open(destino, "wb") as f:
+    with abrir(pedido, 300) as r, open(destino, "wb") as f:
         f.write(r.read())
     return destino
 
