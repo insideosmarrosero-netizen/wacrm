@@ -11,6 +11,8 @@ import type { AutomationContext } from '@/lib/automations/engine'
 import { runDueTimeBasedAutomations } from '@/lib/automations/schedule'
 import { OPS_ENABLED } from '@/lib/operaciones/cartera'
 import { runDueMetaAdsSchedules } from '@/lib/operaciones/meta-ads-server'
+import { META_ADS } from '@/lib/operaciones/meta-ads-config'
+import { runDueSocialPosts } from '@/lib/operaciones/social-posts-server'
 import { runDueAstraEmails } from '@/lib/demos/astra-mail'
 
 /**
@@ -34,8 +36,11 @@ export async function GET(request: Request) {
   const tickAt = new Date()
   after(() => runDueTimeBasedAutomations(tickAt))
 
-  // EBIA: scheduled pause/activate of Meta Ads campaigns (via Make).
-  if (OPS_ENABLED) after(() => runDueMetaAdsSchedules())
+  // Scheduled pause/activate of Meta Ads campaigns.
+  after(() => runDueMetaAdsSchedules())
+
+  // Salud Digna: scheduled Instagram and Facebook posts.
+  if (META_ADS.provider === 'graph') after(() => runDueSocialPosts())
 
   // EBIA: ASTRA PACS stage e-mails (reminder, after demo, first contact, implementation).
   if (OPS_ENABLED) after(() => runDueAstraEmails())

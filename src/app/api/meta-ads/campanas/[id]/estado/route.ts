@@ -1,17 +1,15 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import { OPS_ENABLED } from '@/lib/operaciones/cartera'
 import { isCampaignAction, isCampaignId } from '@/lib/operaciones/meta-ads'
 import { changeCampaignStatus } from '@/lib/operaciones/meta-ads-server'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 
 /**
  * POST /api/meta-ads/campanas/:id/estado   body: { estado: "ACTIVE" | "PAUSED" }
- * Pauses or activates one campaign of EBIA Publicidad through Make.
+ * Pauses or activates one campaign of this CRM's own ad account.
  * Admins and the owner only; every attempt is written to meta_ads_log.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!OPS_ENABLED) return NextResponse.json({ error: 'Módulo no disponible.' }, { status: 404 })
   let ctx
   try {
     ctx = await requireRole('admin')
