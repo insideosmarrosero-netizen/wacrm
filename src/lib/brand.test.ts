@@ -23,6 +23,11 @@ describe("resolveBrand", () => {
 });
 
 describe("brand logos", () => {
+  it("oikos uses its full logo with a dark-mode variant", () => {
+    expect(BRANDS.oikos.logo?.src).toBe("/brand/logo-oikos.png");
+    expect(BRANDS.oikos.logoDark).toBe("/brand/logo-oikos-dark.png");
+  });
+
   it("ebia uses its real logo with a dark-mode variant", () => {
     expect(BRANDS.ebia.logo?.src).toBe("/brand/logo-ebia.png");
     expect(BRANDS.ebia.logoDark).toBe("/brand/logo-ebia-dark.png");

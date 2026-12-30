@@ -20,8 +20,6 @@ export interface Brand {
   logo: { src: string; width: number; height: number } | null;
   /** Optional logo for dark mode (same size), when the main one has dark text. */
   logoDark?: string;
-  /** Symbol shown before the text wordmark (transparent PNG in /public), with its color. */
-  mark?: { src: string; color: string };
   /** Optional mark drawn on the favicon (PNG data URL); default is a chat glyph. */
   iconMark?: string;
   /** Favicon background and browser UI color. */
@@ -55,8 +53,8 @@ export const BRANDS: Record<Brand["id"], Brand> = {
     id: "oikos",
     name: "Casa Oikos",
     theme: "oikos",
-    logo: null, // the house has a symbol, shown next to its name
-    mark: { src: "/brand/oikos-mark.png", color: "#0546b2" },
+    logo: { src: "/brand/logo-oikos.png", width: 753, height: 120 },
+    logoDark: "/brand/logo-oikos-dark.png",
     iconColor: "#0546b2",
     iconMark: `data:image/png;base64,${OIKOS_MARK}`,
   },

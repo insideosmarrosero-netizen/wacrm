@@ -17,7 +17,7 @@ const loadImage = (src: string) =>
 
 /** Story-size pictures (1080×1920) of the shifts; as many as the list needs. */
 export async function noticeImages(shifts: Shift[], o: { title: string; names: boolean; onlyOpen: boolean }): Promise<Blob[]> {
-  const mark = await loadImage(BRAND.mark!.src);
+  const logo = await loadImage(BRAND.logo!.src);
   const font = getComputedStyle(document.body).fontFamily;
   type Line = { day: string } | { shift: Shift };
   const pages: Line[][] = [[]];
@@ -56,9 +56,8 @@ export async function noticeImages(shifts: Shift[], o: { title: string; names: b
       };
       c.fillStyle = "#ffffff";
       c.fillRect(0, 0, W, H);
-      c.drawImage(mark, 80, 150, 125, 120);
-      text(BRAND.name, 235, 228, 52, 600, "#1d1d1f");
-      text(o.title, 80, 400, 76, 700, BLUE, "left", W - 160);
+      c.drawImage(logo, 80, 150, 600, (600 * logo.height) / logo.width);
+      text(o.title, 80, 380, 76, 700, BLUE, "left", W - 160);
       let at = TOP;
       for (const l of lines) {
         if ("day" in l) {
