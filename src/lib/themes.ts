@@ -18,6 +18,7 @@ import { BRAND } from "@/lib/brand";
 export const THEME_IDS = [
   "saluddigna",
   "ebia",
+  "oikos",
   "violet",
   "emerald",
   "cobalt",
@@ -86,6 +87,12 @@ const ALL_THEMES: ReadonlyArray<ThemeMeta> = [
     swatch: "#6516f7",
   },
   {
+    id: "oikos",
+    name: "Casa Oikos",
+    tagline: "Terracota cálido de Casa Oikos.",
+    swatch: "#9a4a2b",
+  },
+  {
     id: "violet",
     name: "Violet",
     tagline: "The default — confident, slightly playful.",
@@ -118,7 +125,7 @@ const ALL_THEMES: ReadonlyArray<ThemeMeta> = [
 ];
 
 /** Brand accents (one per brand) other than this deployment's own. */
-const OTHER_BRAND_THEMES: ReadonlyArray<ThemeId> = (["saluddigna", "ebia"] as const).filter(
+const OTHER_BRAND_THEMES: ReadonlyArray<ThemeId> = (["saluddigna", "ebia", "oikos"] as const).filter(
   (id) => id !== BRAND.theme
 );
 

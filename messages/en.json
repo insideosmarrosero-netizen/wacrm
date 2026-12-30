@@ -64,7 +64,14 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Profile",
     "menuSettings": "Settings",
-    "menuSignOut": "Sign out"
+    "menuSignOut": "Sign out",
+    "house": "The house today",
+    "houseAgenda": "Agenda and bookings",
+    "lodging": "Lodging",
+    "people": "People",
+    "prayer": "Prayer",
+    "groupHouse": "Casa Oikos",
+    "groupMessages": "Messages"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -96,7 +103,12 @@
     "catalog": "Catalog",
     "renewals": "Renewals",
     "metaAds": "Meta Ads",
-    "documents": "Documents"
+    "documents": "Documents",
+    "house": "The house today",
+    "houseAgenda": "Agenda and bookings",
+    "lodging": "Lodging",
+    "people": "People",
+    "prayer": "Prayer"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -2111,6 +2123,10 @@
         "rose": {
           "name": "Rose",
           "tagline": "Bold and modern — D2C, creator-economy, lifestyle."
+        },
+        "oikos": {
+          "name": "Casa Oikos",
+          "tagline": "Warm terracotta of Casa Oikos."
         }
       }
     },

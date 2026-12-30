@@ -4,17 +4,18 @@
  *
  *   saluddigna (default)  crm.saluddignaecuador.com
  *   ebia                  crm.ebiaus.com
+ *   oikos                 Casa Oikos
  *
  * A brand picks the default accent theme, the logo, the product name in
  * titles and the favicon color. Its accent colors live in globals.css under
  * html[data-theme="<theme>"].
  */
 export interface Brand {
-  id: "saluddigna" | "ebia";
+  id: "saluddigna" | "ebia" | "oikos";
   /** Product name in page titles and the sidebar label. */
   name: string;
   /** Accent theme id from src/lib/themes.ts used by default. */
-  theme: "saluddigna" | "ebia";
+  theme: "saluddigna" | "ebia" | "oikos";
   /** Logo in /public, or null to show `name` as a text wordmark. */
   logo: { src: string; width: number; height: number } | null;
   /** Optional logo for dark mode (same size), when the main one has dark text. */
@@ -44,6 +45,13 @@ export const BRANDS: Record<Brand["id"], Brand> = {
     logoDark: "/brand/logo-ebia-dark.png",
     iconColor: "#6516f7",
     iconMark: `data:image/png;base64,${EBIA_MARK}`,
+  },
+  oikos: {
+    id: "oikos",
+    name: "Casa Oikos",
+    theme: "oikos",
+    logo: null, // wordmark until the house has a logo file
+    iconColor: "#9a4a2b",
   },
 };
 

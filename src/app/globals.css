@@ -203,6 +203,36 @@ html[data-theme="saluddigna"] {
   --sidebar-ring: #1f7a35;
 }
 
+/* Casa Oikos: terracota #9A4A2B (texto blanco legible) y oliva de apoyo. */
+html[data-theme="oikos"] {
+  --primary: #9a4a2b;
+  --primary-foreground: #ffffff;
+  --primary-hover: #7d3a20;
+  --primary-soft: rgb(154 74 43 / 0.1);
+  --primary-soft-2: rgb(154 74 43 / 0.18);
+  --ring: #9a4a2b;
+  --chart-1: #9a4a2b;
+  --chart-2: #7a8450;
+  --sidebar-primary: #9a4a2b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #9a4a2b;
+}
+
+html[data-theme="oikos"][data-mode="light"] {
+  --accent: #faf1ec;
+  --accent-foreground: #70341c;
+  --sidebar-accent: #f6e6dd;
+  --sidebar-accent-foreground: #70341c;
+}
+
+/* On dark cards the brand terracotta is too dim to read as text. */
+html[data-theme="oikos"][data-mode="dark"] {
+  --primary: #dd8a66;
+  --primary-foreground: #2a130a;
+  --primary-hover: #e79c7b;
+  --ring: #dd8a66;
+}
+
 :root,
 html[data-theme="violet"] {
   --primary: oklch(0.526 0.247 293);

@@ -64,7 +64,14 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
-    "menuSignOut": "Cerrar sesión"
+    "menuSignOut": "Cerrar sesión",
+    "house": "La casa hoy",
+    "houseAgenda": "Agenda y reservas",
+    "lodging": "Hospedaje",
+    "people": "Personas",
+    "prayer": "Oración",
+    "groupHouse": "Casa Oikos",
+    "groupMessages": "Mensajes"
   },
   "Header": {
     "dashboard": "Panel",
@@ -96,7 +103,12 @@
     "catalog": "Catálogo",
     "renewals": "Renovaciones",
     "metaAds": "Meta Ads",
-    "documents": "Documentos"
+    "documents": "Documentos",
+    "house": "La casa hoy",
+    "houseAgenda": "Agenda y reservas",
+    "lodging": "Hospedaje",
+    "people": "Personas",
+    "prayer": "Oración"
   },
   "ModeToggle": {
     "switchMode": "Cambiar al modo {mode}"
@@ -2111,6 +2123,10 @@
         "rose": {
           "name": "Rosa",
           "tagline": "Atrevido y moderno: para marcas de consumo, creadores y estilo de vida."
+        },
+        "oikos": {
+          "name": "Casa Oikos",
+          "tagline": "Terracota cálido de Casa Oikos."
         }
       }
     },

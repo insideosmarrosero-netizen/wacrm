@@ -1,3 +1,4 @@
+import { HOME_PATH } from '@/lib/oikos/casa'
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
@@ -63,7 +64,7 @@ export async function middleware(request: NextRequest) {
       url.pathname = `/join/${encodeURIComponent(inviteToken)}`
       url.search = ''
     } else {
-      url.pathname = '/dashboard'
+      url.pathname = HOME_PATH
       url.search = ''
     }
     return withRefreshedCookies(NextResponse.redirect(url))
@@ -72,7 +73,7 @@ export async function middleware(request: NextRequest) {
   // Protected pages - redirect to login if not authenticated
   // Every top-level route under src/app/(dashboard)/ belongs here —
   // middleware.test.ts reads that directory and fails on a missing one.
-  const protectedPaths = ['/dashboard', '/inbox', '/contacts', '/pipelines', '/broadcasts', '/automations', '/flows', '/agents', '/notifications', '/settings', '/farmacovigilancia', '/tecnovigilancia', '/operaciones', '/agenda', '/correo', '/tareas', '/prospectos', '/cartera', '/clientes', '/oportunidades', '/renovaciones', '/meta-ads', '/documentos', '/cotizaciones', '/contratos', '/catalogo', '/facturacion']
+  const protectedPaths = ['/dashboard', '/inbox', '/contacts', '/pipelines', '/broadcasts', '/automations', '/flows', '/agents', '/notifications', '/settings', '/farmacovigilancia', '/tecnovigilancia', '/operaciones', '/agenda', '/correo', '/tareas', '/prospectos', '/cartera', '/clientes', '/oportunidades', '/renovaciones', '/meta-ads', '/documentos', '/cotizaciones', '/contratos', '/catalogo', '/facturacion', '/casa', '/actividades', '/hospedaje', '/personas', '/oracion']
   if (!user && protectedPaths.some(path => request.nextUrl.pathname.startsWith(path))) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'

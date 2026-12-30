@@ -64,7 +64,14 @@
     "defaultAvatar": "아바타",
     "menuProfile": "프로필",
     "menuSettings": "설정",
-    "menuSignOut": "로그아웃"
+    "menuSignOut": "로그아웃",
+    "house": "오늘의 집",
+    "houseAgenda": "일정 및 예약",
+    "lodging": "숙박",
+    "people": "사람들",
+    "prayer": "기도",
+    "groupHouse": "Casa Oikos",
+    "groupMessages": "메시지"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -96,7 +103,12 @@
     "catalog": "카탈로그",
     "renewals": "갱신",
     "metaAds": "Meta 광고",
-    "documents": "문서"
+    "documents": "문서",
+    "house": "오늘의 집",
+    "houseAgenda": "일정 및 예약",
+    "lodging": "숙박",
+    "people": "사람들",
+    "prayer": "기도"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
@@ -2111,6 +2123,10 @@
         "rose": {
           "name": "로즈",
           "tagline": "소비자 브랜드, 크리에이터, 라이프스타일에 어울리는 대담하고 현대적인 색상입니다."
+        },
+        "oikos": {
+          "name": "Casa Oikos",
+          "tagline": "Casa Oikos의 따뜻한 테라코타."
         }
       }
     },

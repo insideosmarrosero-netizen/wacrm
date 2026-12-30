@@ -36,6 +36,10 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
+  BedDouble,
+  HandHeart,
+  HeartHandshake,
+  House,
   FolderOpen,
   ListChecks,
   Mail,
@@ -46,6 +50,7 @@ import {
 } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
 import { FV_ENABLED } from "@/lib/fv/constants";
+import { HOME_PATH, OIKOS_ENABLED } from "@/lib/oikos/casa";
 import { OPS_ENABLED } from "@/lib/operaciones/cartera";
 
 // Per-role chip metadata used in the sidebar's account strip + the
@@ -122,11 +127,46 @@ const regulatoryItems: NavItem[] = FV_ENABLED
     ]
   : [];
 
+/** Casa Oikos: the house first, then messaging. */
+const oikosGroups: NavGroup[] = [
+  {
+    titleKey: "groupHouse",
+    items: [
+      { href: "/casa", labelKey: "house", icon: House },
+      { href: "/actividades", labelKey: "houseAgenda", icon: CalendarDays },
+      { href: "/hospedaje", labelKey: "lodging", icon: BedDouble },
+      { href: "/personas", labelKey: "people", icon: HeartHandshake },
+      { href: "/oracion", labelKey: "prayer", icon: HandHeart },
+    ],
+  },
+  {
+    titleKey: "groupMessages",
+    items: [
+      { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
+      { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
+      { href: "/notifications", labelKey: "notifications", icon: Bell },
+      { href: "/contacts", labelKey: "contacts", icon: Users },
+      { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
+      { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
+    ],
+  },
+  {
+    titleKey: "groupAutomation",
+    items: [
+      { href: "/automations", labelKey: "automations", icon: Zap },
+      { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
+      { href: "/agents", labelKey: "aiAgents", icon: Bot },
+    ],
+  },
+];
+
 /**
  * EBIA works from a menu grouped by kind of work (operations module);
  * every other deployment keeps wacrm's flat menu.
  */
-const navGroups: NavGroup[] = OPS_ENABLED
+const navGroups: NavGroup[] = OIKOS_ENABLED
+  ? oikosGroups
+  : OPS_ENABLED
   ? [
       {
         titleKey: "groupDaily",
@@ -279,7 +319,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             close button is hidden since the sidebar is always-visible. */}
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
           <Link
-            href="/dashboard"
+            href={HOME_PATH}
             className="flex items-center gap-2"
             aria-label={BRAND.name}
           >

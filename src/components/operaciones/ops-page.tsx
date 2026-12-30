@@ -1,9 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { OIKOS_ENABLED } from "@/lib/oikos/casa";
 import { OPS_ENABLED } from "@/lib/operaciones/cartera";
 
-/** Shell for every operations module page: title, subtitle and the EBIA-only gate (skipped with `everyBrand`). */
+/** Shell for every operations module page: title, subtitle and the EBIA-only gate (`everyBrand` also opens it in Salud Digna). */
 export function OpsPage({
   title,
   subtitle,
@@ -15,7 +16,7 @@ export function OpsPage({
   everyBrand?: boolean;
   children: ReactNode;
 }) {
-  if (!OPS_ENABLED && !everyBrand) {
+  if (OIKOS_ENABLED || (!OPS_ENABLED && !everyBrand)) {
     return <p className="py-16 text-center text-sm text-muted-foreground">Este módulo no está disponible en este CRM.</p>;
   }
   return (

@@ -186,6 +186,10 @@ const SALUD_DIGNA: ProspectBrand = {
     '"Empresa Ejemplo S.A.",0190000000001,Construcción,Cuenca,Azuay,85,"Exámenes ocupacionales, Plan SST",Alta,Ana Pérez (Talento Humano),(07) 283 4567,099 123 4567,info@ejemplo.com,ejemplo.com,Av. Ejemplo 1-23,Abre una obra nueva,Referido,Sí\n',
 };
 
-export const PROSPECT_BRANDS: Record<Brand["id"], ProspectBrand> = { ebia: EBIA, saluddigna: SALUD_DIGNA };
+export const PROSPECT_BRANDS: Record<Brand["id"], ProspectBrand> = {
+  ebia: EBIA,
+  saluddigna: SALUD_DIGNA,
+  oikos: EBIA, // the module is hidden in Casa Oikos (OpsPage)
+};
 
 export const PROSPECT_BRAND = PROSPECT_BRANDS[BRAND.id];

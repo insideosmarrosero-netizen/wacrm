@@ -1,5 +1,6 @@
 "use client";
 
+import { HOME_PATH } from "@/lib/oikos/casa";
 import { BrandLogo } from "@/components/brand-logo";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -80,7 +81,7 @@ function LoginPageInner() {
     // reload the invite-accept flow already uses in join/[token].
     const destination = inviteToken
       ? `/join/${encodeURIComponent(inviteToken)}`
-      : "/dashboard";
+      : HOME_PATH;
     window.location.href = destination;
   };
 

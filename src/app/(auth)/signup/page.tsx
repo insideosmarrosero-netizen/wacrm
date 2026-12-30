@@ -1,5 +1,6 @@
 "use client";
 
+import { HOME_PATH } from "@/lib/oikos/casa";
 import { BrandLogo } from "@/components/brand-logo";
 import { Suspense, useState } from "react";
 import Link from "next/link";
@@ -75,7 +76,7 @@ function SignupPageInner() {
     // → Redirect URLs; see docs/auth-emails.md.
     const next = inviteToken
       ? `/join/${encodeURIComponent(inviteToken)}`
-      : "/dashboard";
+      : HOME_PATH;
     const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
     const { error } = await supabase.auth.signUp({

@@ -17,6 +17,8 @@ export interface MetaAdsConfig {
 export const META_ADS_BY_BRAND: Record<Brand["id"], MetaAdsConfig> = {
   ebia: { provider: "make", account: "EBIA Publicidad" },
   saluddigna: { provider: "graph", account: "Salud Digna" },
+  // Not in the Casa Oikos menu; without META_ADS_* on the server it does nothing.
+  oikos: { provider: "graph", account: "Casa Oikos" },
 };
 
 export const META_ADS = META_ADS_BY_BRAND[BRAND.id];

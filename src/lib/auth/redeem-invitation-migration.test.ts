@@ -16,6 +16,9 @@ const tablesWithoutDomainData = new Set([
   "pending_message_statuses",
   // Every row hangs from an ops_contracts row (NOT NULL FK), which is checked.
   "ops_contract_signatures",
+  // Same for these: NOT NULL FKs to oik_events/oik_people and oik_spaces.
+  "oik_attendance",
+  "oik_stays",
 ]);
 
 function accountScopedTables(): Set<string> {
@@ -44,6 +47,9 @@ function latestFunctionBody(functionName: string): string {
 
 describe("redeem_invitation migration", () => {
   const body = latestFunctionBody("redeem_invitation");
+  // Casa Oikos tables are guarded by a BEFORE DELETE trigger on accounts (085),
+  // which the DELETE inside redeem_invitation fires.
+  const trigger = latestFunctionBody("oik_protect_account");
 
   it("finds the account-scoped tables it is meant to guard", () => {
     const tables = accountScopedTables();
@@ -55,8 +61,13 @@ describe("redeem_invitation migration", () => {
   it("checks every account-scoped table for data before deleting the old account", () => {
     const missing = [...accountScopedTables()]
       .filter((table) => !tablesWithoutDomainData.has(table))
-      .filter((table) => !new RegExp(`from\\s+${table}\\s+where\\s+account_id\\s*=\\s*v_old_account_id`, "i").test(body));
+      .filter((table) => !new RegExp(`from\\s+${table}\\s+where\\s+account_id\\s*=\\s*v_old_account_id`, "i").test(body))
+      .filter((table) => !new RegExp(`from\\s+${table}\\s+where\\s+account_id\\s*=\\s*old\\.id`, "i").test(trigger));
     expect(missing).toEqual([]);
+  });
+
+  it("installs the trigger that guards the Casa Oikos tables", () => {
+    expect(migrations.some(({ sql }) => /create\s+trigger\s+oik_protect_account\s+before\s+delete\s+on\s+accounts/i.test(sql))).toBe(true);
   });
 
   it("refuses when the old account has other members", () => {

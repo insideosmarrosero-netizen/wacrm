@@ -5,6 +5,7 @@ describe("resolveBrand", () => {
   it("returns the requested brand", () => {
     expect(resolveBrand("ebia")).toBe(BRANDS.ebia);
     expect(resolveBrand("saluddigna")).toBe(BRANDS.saluddigna);
+    expect(resolveBrand("oikos")).toBe(BRANDS.oikos);
   });
 
   it("falls back to Salud Digna when unset or unknown", () => {
@@ -17,6 +18,7 @@ describe("resolveBrand", () => {
   it("gives each brand its own accent theme", () => {
     expect(BRANDS.ebia.theme).toBe("ebia");
     expect(BRANDS.saluddigna.theme).toBe("saluddigna");
+    expect(BRANDS.oikos.theme).toBe("oikos");
   });
 });
 
