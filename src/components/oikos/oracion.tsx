@@ -95,7 +95,7 @@ export function OracionPage() {
 
   return (
     <HousePage
-      title="Oración"
+      title="Peticiones de oración"
       subtitle="Peticiones para interceder y respuestas para agradecer."
       action={
         canWrite ? (

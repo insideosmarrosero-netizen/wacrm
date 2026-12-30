@@ -203,34 +203,34 @@ html[data-theme="saluddigna"] {
   --sidebar-ring: #1f7a35;
 }
 
-/* Casa Oikos: terracota #9A4A2B (texto blanco legible) y oliva de apoyo. */
+/* Casa Oikos: azul del logo #0546B2 (texto blanco legible). */
 html[data-theme="oikos"] {
-  --primary: #9a4a2b;
+  --primary: #0546b2;
   --primary-foreground: #ffffff;
-  --primary-hover: #7d3a20;
-  --primary-soft: rgb(154 74 43 / 0.1);
-  --primary-soft-2: rgb(154 74 43 / 0.18);
-  --ring: #9a4a2b;
-  --chart-1: #9a4a2b;
-  --chart-2: #7a8450;
-  --sidebar-primary: #9a4a2b;
+  --primary-hover: #043a94;
+  --primary-soft: rgb(5 70 178 / 0.1);
+  --primary-soft-2: rgb(5 70 178 / 0.18);
+  --ring: #0546b2;
+  --chart-1: #0546b2;
+  --chart-2: #7fa8f5;
+  --sidebar-primary: #0546b2;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-ring: #9a4a2b;
+  --sidebar-ring: #0546b2;
 }
 
 html[data-theme="oikos"][data-mode="light"] {
-  --accent: #faf1ec;
-  --accent-foreground: #70341c;
-  --sidebar-accent: #f6e6dd;
-  --sidebar-accent-foreground: #70341c;
+  --accent: #eff4fd;
+  --accent-foreground: #04398f;
+  --sidebar-accent: #e2ebfb;
+  --sidebar-accent-foreground: #04398f;
 }
 
-/* On dark cards the brand terracotta is too dim to read as text. */
+/* On dark cards the brand blue is too dim to read as text. */
 html[data-theme="oikos"][data-mode="dark"] {
-  --primary: #dd8a66;
-  --primary-foreground: #2a130a;
-  --primary-hover: #e79c7b;
-  --ring: #dd8a66;
+  --primary: #86acf6;
+  --primary-foreground: #04163d;
+  --primary-hover: #a3c0f8;
+  --ring: #86acf6;
 }
 
 :root,

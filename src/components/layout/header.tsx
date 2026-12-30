@@ -47,6 +47,7 @@ const pageTitles: Record<string, string> = {
   "/hospedaje": "lodging",
   "/personas": "people",
   "/oracion": "prayer",
+  "/turnos": "prayerShifts",
 };
 
 function getPageTitleKey(pathname: string): string {

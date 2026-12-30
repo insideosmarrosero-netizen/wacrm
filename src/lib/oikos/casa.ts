@@ -169,6 +169,6 @@ export function explainError(e: { code?: string; message: string }): string {
   if (e.code === "23P01") return "Ese espacio ya está ocupado en ese horario. Elige otra hora u otro espacio.";
   if (e.code === "42501") return "Tu rol no permite este cambio. Pídelo a un líder de la casa.";
   if (e.code === "23505") return "Ya existe un registro con ese nombre.";
-  if (e.code === "PGRST205" || e.code === "42P01") return "Falta preparar la base de datos (migración 085).";
+  if (e.code === "PGRST205" || e.code === "42P01") return "Falta preparar la base de datos (migraciones 085 y 086).";
   return e.message;
 }

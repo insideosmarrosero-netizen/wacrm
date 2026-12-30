@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +9,20 @@ import { cn } from "@/lib/utils";
  * in the accent color, sized to the same height.
  */
 export function BrandLogo({ className }: { className?: string }) {
+  if (BRAND.mark) {
+    // Painted through a mask so the symbol can turn white in dark mode.
+    const mask = `url(${BRAND.mark.src}) center / contain no-repeat`;
+    return (
+      <span className={cn("flex h-7 w-fit items-center gap-2 select-none", className)}>
+        <span
+          aria-hidden
+          className="aspect-[469/450] h-full bg-(--mark) [html[data-mode=dark]_&]:bg-white"
+          style={{ "--mark": BRAND.mark.color, mask, WebkitMask: mask } as CSSProperties}
+        />
+        <span className="text-lg leading-none font-semibold tracking-tight text-foreground">{BRAND.name}</span>
+      </span>
+    );
+  }
   if (!BRAND.logo) {
     return (
       <span

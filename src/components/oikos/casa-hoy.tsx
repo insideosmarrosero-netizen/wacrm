@@ -163,7 +163,7 @@ export function CasaHoyPage() {
                 {data.prayers.map((p) => (
                   <li key={p.id} className="text-sm">
                     <span className="line-clamp-2">{p.confidential ? "Petición reservada" : p.request}</span>
-                    <span className="block text-xs text-muted-foreground">{p.confidential ? "Ábrela en Oración" : p.requested_by || "Anónima"}</span>
+                    <span className="block text-xs text-muted-foreground">{p.confidential ? "Ábrela en Peticiones" : p.requested_by || "Anónima"}</span>
                   </li>
                 ))}
               </Panel>

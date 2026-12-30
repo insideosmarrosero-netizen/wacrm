@@ -16,9 +16,10 @@ const tablesWithoutDomainData = new Set([
   "pending_message_statuses",
   // Every row hangs from an ops_contracts row (NOT NULL FK), which is checked.
   "ops_contract_signatures",
-  // Same for these: NOT NULL FKs to oik_events/oik_people and oik_spaces.
+  // Same for these: NOT NULL FKs to oik_events, oik_people, oik_spaces or oik_shifts.
   "oik_attendance",
   "oik_stays",
+  "oik_shift_people",
 ]);
 
 function accountScopedTables(): Set<string> {

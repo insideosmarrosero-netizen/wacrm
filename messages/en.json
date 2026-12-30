@@ -69,9 +69,10 @@
     "houseAgenda": "Agenda and bookings",
     "lodging": "Lodging",
     "people": "People",
-    "prayer": "Prayer",
+    "prayer": "Prayer requests",
     "groupHouse": "Casa Oikos",
-    "groupMessages": "Messages"
+    "groupMessages": "Messages",
+    "prayerShifts": "Prayer shifts"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -108,7 +109,8 @@
     "houseAgenda": "Agenda and bookings",
     "lodging": "Lodging",
     "people": "People",
-    "prayer": "Prayer"
+    "prayer": "Prayer requests",
+    "prayerShifts": "Prayer shifts"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -2126,7 +2128,7 @@
         },
         "oikos": {
           "name": "Casa Oikos",
-          "tagline": "Warm terracotta of Casa Oikos."
+          "tagline": "Blue of the Casa Oikos logo."
         }
       }
     },

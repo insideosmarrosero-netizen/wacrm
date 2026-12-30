@@ -136,6 +136,7 @@ const oikosGroups: NavGroup[] = [
       { href: "/actividades", labelKey: "houseAgenda", icon: CalendarDays },
       { href: "/hospedaje", labelKey: "lodging", icon: BedDouble },
       { href: "/personas", labelKey: "people", icon: HeartHandshake },
+      { href: "/turnos", labelKey: "prayerShifts", icon: CalendarClock },
       { href: "/oracion", labelKey: "prayer", icon: HandHeart },
     ],
   },

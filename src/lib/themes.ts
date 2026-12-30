@@ -89,8 +89,8 @@ const ALL_THEMES: ReadonlyArray<ThemeMeta> = [
   {
     id: "oikos",
     name: "Casa Oikos",
-    tagline: "Terracota cálido de Casa Oikos.",
-    swatch: "#9a4a2b",
+    tagline: "Azul del logo de Casa Oikos.",
+    swatch: "#0546b2",
   },
   {
     id: "violet",

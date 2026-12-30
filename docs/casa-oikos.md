@@ -11,11 +11,15 @@ Es el mismo código que los CRM de EBIA y Salud Digna, construido con
 | Agenda y reservas | `/actividades` | `oik_events`, `oik_attendance`, `oik_spaces` |
 | Hospedaje | `/hospedaje` | `oik_stays` |
 | Personas | `/personas` | `oik_people` |
-| Oración | `/oracion` | `oik_prayers` |
+| Turnos de oración | `/turnos` | `oik_shifts`, `oik_shift_people` |
+| Peticiones | `/oracion` | `oik_prayers` |
 
 La bandeja de WhatsApp, contactos, embudos, difusiones, automatizaciones,
 flujos y agentes de IA son los de siempre. Los módulos comerciales de EBIA y
 Salud Digna quedan ocultos.
+
+El aviso de turnos arma el texto y las imágenes en el navegador; la persona los
+comparte. El CRM no envía nada por su cuenta.
 
 ## Roles
 

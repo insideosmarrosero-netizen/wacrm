@@ -69,9 +69,10 @@
     "houseAgenda": "일정 및 예약",
     "lodging": "숙박",
     "people": "사람들",
-    "prayer": "기도",
+    "prayer": "기도 제목",
     "groupHouse": "Casa Oikos",
-    "groupMessages": "메시지"
+    "groupMessages": "메시지",
+    "prayerShifts": "기도 당번"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -108,7 +109,8 @@
     "houseAgenda": "일정 및 예약",
     "lodging": "숙박",
     "people": "사람들",
-    "prayer": "기도"
+    "prayer": "기도 제목",
+    "prayerShifts": "기도 당번"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
@@ -2126,7 +2128,7 @@
         },
         "oikos": {
           "name": "Casa Oikos",
-          "tagline": "Casa Oikos의 따뜻한 테라코타."
+          "tagline": "Casa Oikos 로고의 파란색."
         }
       }
     },

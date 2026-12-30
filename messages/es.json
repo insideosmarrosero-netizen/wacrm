@@ -69,9 +69,10 @@
     "houseAgenda": "Agenda y reservas",
     "lodging": "Hospedaje",
     "people": "Personas",
-    "prayer": "Oración",
+    "prayer": "Peticiones",
     "groupHouse": "Casa Oikos",
-    "groupMessages": "Mensajes"
+    "groupMessages": "Mensajes",
+    "prayerShifts": "Turnos de oración"
   },
   "Header": {
     "dashboard": "Panel",
@@ -108,7 +109,8 @@
     "houseAgenda": "Agenda y reservas",
     "lodging": "Hospedaje",
     "people": "Personas",
-    "prayer": "Oración"
+    "prayer": "Peticiones",
+    "prayerShifts": "Turnos de oración"
   },
   "ModeToggle": {
     "switchMode": "Cambiar al modo {mode}"
@@ -2126,7 +2128,7 @@
         },
         "oikos": {
           "name": "Casa Oikos",
-          "tagline": "Terracota cálido de Casa Oikos."
+          "tagline": "Azul del logo de Casa Oikos."
         }
       }
     },
