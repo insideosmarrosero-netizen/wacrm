@@ -57,3 +57,27 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
                   'quote_returned', 'site_lead',
                   'contract_pending_approval', 'contract_approved', 'contract_returned'));
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS link text;
+
+-- ---- redeem_invitation: contar los diagnósticos como datos -------
+-- Igual que en la 084: aceptar una invitación borra la cuenta anterior si
+-- está vacía. Se ajusta la versión que ya tenga cada base.
+DO $patch$
+DECLARE
+  v_def text := pg_get_functiondef('public.redeem_invitation(text)'::regprocedure);
+  v_new text;
+BEGIN
+  IF v_def ~* 'from\s+company_diagnostics\s+where' THEN
+    RETURN;
+  END IF;
+  v_new := replace(
+    v_def,
+    'UNION ALL SELECT 1 FROM ad_referrals WHERE account_id = v_old_account_id',
+    'UNION ALL SELECT 1 FROM ad_referrals WHERE account_id = v_old_account_id' || chr(10) ||
+    '    UNION ALL SELECT 1 FROM company_diagnostics WHERE account_id = v_old_account_id'
+  );
+  IF v_new = v_def THEN
+    RAISE EXCEPTION 'redeem_invitation no tiene la forma esperada; falta aplicar la 061';
+  END IF;
+  EXECUTE v_new;
+END;
+$patch$;
