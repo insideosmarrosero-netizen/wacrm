@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ANSWERS, LEVELS, MEETINGS, type Diagnostic } from "@/lib/operaciones/diagnosticos";
 import { createClient } from "@/lib/supabase/client";
 
-const COLUMNS = "id, created_at, contact_name, contact_role, email, phone, meeting, workers, score, level, points, consent_at, marketing_at";
+const COLUMNS = "id, created_at, contact_name, contact_role, email, phone, meeting, workers, score, level, points, consent_at, marketing_at, utm_source, utm_medium, utm_campaign";
 const day = (v: string) => new Date(v).toLocaleDateString("es-EC", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Guayaquil" });
 
 /** The latest free check that a company did on the website, inside its sheet. */
@@ -28,6 +28,7 @@ export function CompanyDiagnostic({ prospectId }: { prospectId: string }) {
     };
   }, [prospectId]);
   if (!d) return null;
+  const campaign = [d.utm_campaign, d.utm_source, d.utm_medium].filter(Boolean).join(" · ");
   const pending = d.points.filter((p) => p.answer !== "si");
   return (
     <section aria-label="Diagnóstico del sitio web" className="space-y-3 rounded-lg border border-border bg-muted/30 p-4 text-sm">
@@ -40,6 +41,7 @@ export function CompanyDiagnostic({ prospectId }: { prospectId: string }) {
       <p>
         {d.contact_name} ({d.contact_role}), {d.phone}, {d.email}. Reunión: {MEETINGS[d.meeting].toLowerCase()}. Declaró {d.workers} trabajadores.
       </p>
+      <p>Llegó por: {campaign || "sin campaña identificada"}.</p>
       {pending.length > 0 && (
         <ul className="space-y-1">
           {pending.map((p) => (

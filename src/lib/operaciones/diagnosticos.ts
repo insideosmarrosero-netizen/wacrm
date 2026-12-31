@@ -17,8 +17,15 @@ export interface DiagnosticPoint {
   step: string;
 }
 
+/** Campaign labels (utm_*) of the link that brought the visit. */
+export interface Campaign {
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+}
+
 /** What the website sends, in database columns. */
-export interface DiagnosticInput {
+export interface DiagnosticInput extends Campaign {
   code: string;
   company: string;
   ruc: string | null;
@@ -49,6 +56,16 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slic
 const object = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && JSON.stringify(v).length < 4000 ? (v as Record<string, unknown>) : null);
 const isKey = <T extends object>(o: T, k: unknown): k is keyof T => typeof k === "string" && Object.hasOwn(o, k);
 const instant = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+
+/** Short labels only. Anything else, like an email in the link, is dropped. */
+export function readCampaign(v: unknown): Campaign {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const label = (x: unknown) => (typeof x === "string" && /^[a-z0-9][a-z0-9_.-]{0,59}$/.test(x) ? x : null);
+  return { utm_source: label(o.utm_source), utm_medium: label(o.utm_medium), utm_campaign: label(o.utm_campaign) };
+}
+
+/** Steps counted without personal data: started, and reached the result. */
+export const STEPS = ["inicio", "resultado"] as const;
 
 /** The valid diagnostic, or the name of the first field that is wrong. */
 export function readDiagnostic(v: unknown): DiagnosticInput | string {
@@ -89,7 +106,7 @@ export function readDiagnostic(v: unknown): DiagnosticInput | string {
   if (!consent_at) return "consent_at";
   const marketing_at = o.marketing_at == null ? null : instant(o.marketing_at);
   if (o.marketing_at != null && !marketing_at) return "marketing_at";
-  return { code, company, ruc, contact_name, contact_role, email, phone: `+${digits}`, meeting: o.meeting, workers, activity, score, level: o.level, points, profile, answers, consent_at, marketing_at, policy_version };
+  return { code, company, ruc, contact_name, contact_role, email, phone: `+${digits}`, meeting: o.meeting, workers, activity, score, level: o.level, points, profile, answers, consent_at, marketing_at, policy_version, ...readCampaign(o) };
 }
 
 export interface LinkedCompany {

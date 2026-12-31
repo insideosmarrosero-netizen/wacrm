@@ -43,6 +43,7 @@ vi.mock('@/lib/api/v1/contacts', () => ({ resolveAuditUserId: async () => 'u1', 
 
 import { POST } from './route';
 import { GET } from './[code]/route';
+import { POST as COUNT } from './steps/route';
 
 const code = 'c'.repeat(32);
 const sent = {
@@ -90,6 +91,16 @@ describe('/api/v1/diagnostics', () => {
     expect((await post()).status).toBe(500);
     expect((await post({ consent_at: null })).status).toBe(400);
     expect(h.contact).not.toHaveBeenCalled();
+  });
+  it('keeps the campaign labels and drops anything else', async () => {
+    await post({ utm_campaign: 'wc-lista', utm_source: 'ana@example.com' });
+    expect(h.tables.company_diagnostics[0]).toMatchObject({ utm_campaign: 'wc-lista', utm_source: null, utm_medium: null });
+  });
+  it('counts a step with nothing but the step and the campaign', async () => {
+    const count = (o: object) => COUNT(new Request('https://x.test', { method: 'POST', body: JSON.stringify(o) }));
+    expect((await count({ step: 'inicio', utm_campaign: 'wc-redes', email: 'ana@example.com' })).status).toBe(201);
+    expect(h.tables.diagnostic_steps).toEqual([{ id: 'diagnostic_steps-1', account_id: 'a1', step: 'inicio', utm_source: null, utm_medium: null, utm_campaign: 'wc-redes' }]);
+    expect((await count({ step: 'otro' })).status).toBe(400);
   });
   it('reads one back by its code; an unknown code is a 404', async () => {
     await post();

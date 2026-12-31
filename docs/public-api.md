@@ -219,6 +219,13 @@ contact in another account returns `404`.
 Only in the Salud Digna CRM. Keep a free Workcare check done on the
 website, and read it back (without contact data) to show its result
 again. Scope: `contacts:write`. Fields: `src/lib/operaciones/diagnosticos.ts`.
+`utm_source`, `utm_medium` and `utm_campaign` are optional short labels.
+
+### `POST /api/v1/diagnostics/steps`
+
+Only in the Salud Digna CRM. Count, without personal data, that someone
+started the check or reached the result. Scope: `contacts:write`. Body:
+`step` (`inicio` or `resultado`) and the optional `utm_*` labels.
 
 ### `GET /api/v1/conversations`
 

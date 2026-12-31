@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS company_diagnostics (
   consent_at      timestamptz NOT NULL,
   marketing_at    timestamptz,
   policy_version  text NOT NULL,
+  -- Campaña del enlace por el que llegó, si traía.
+  utm_source      text,
+  utm_medium      text,
+  utm_campaign    text,
   contact_id      uuid REFERENCES contacts(id) ON DELETE SET NULL,
   prospect_id     uuid REFERENCES prospects(id) ON DELETE SET NULL,
   created_at      timestamptz NOT NULL DEFAULT now()
@@ -49,6 +53,23 @@ CREATE POLICY company_diagnostics_select ON company_diagnostics FOR SELECT USING
 -- Derecho de eliminación de quien dejó sus datos.
 DROP POLICY IF EXISTS company_diagnostics_delete ON company_diagnostics;
 CREATE POLICY company_diagnostics_delete ON company_diagnostics FOR DELETE USING (is_account_member(account_id, 'admin'));
+
+-- Cuántos empiezan y cuántos ven su resultado, por día y campaña. Sin datos
+-- de la persona, de la empresa ni del equipo, y sin hora ni enlace con el
+-- diagnóstico guardado.
+CREATE TABLE IF NOT EXISTS diagnostic_steps (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id    uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  step          text NOT NULL CHECK (step IN ('inicio', 'resultado')),
+  day           date NOT NULL DEFAULT (now() AT TIME ZONE 'America/Guayaquil')::date,
+  utm_source    text,
+  utm_medium    text,
+  utm_campaign  text
+);
+CREATE INDEX IF NOT EXISTS idx_diagnostic_steps_account ON diagnostic_steps(account_id, day);
+ALTER TABLE diagnostic_steps ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS diagnostic_steps_select ON diagnostic_steps;
+CREATE POLICY diagnostic_steps_select ON diagnostic_steps FOR SELECT USING (is_account_member(account_id));
 
 -- Aviso en la campana. La misma lista de la 077, por si esta base no la lleva.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
@@ -73,7 +94,8 @@ BEGIN
     v_def,
     'UNION ALL SELECT 1 FROM ad_referrals WHERE account_id = v_old_account_id',
     'UNION ALL SELECT 1 FROM ad_referrals WHERE account_id = v_old_account_id' || chr(10) ||
-    '    UNION ALL SELECT 1 FROM company_diagnostics WHERE account_id = v_old_account_id'
+    '    UNION ALL SELECT 1 FROM company_diagnostics WHERE account_id = v_old_account_id' || chr(10) ||
+    '    UNION ALL SELECT 1 FROM diagnostic_steps WHERE account_id = v_old_account_id'
   );
   IF v_new = v_def THEN
     RAISE EXCEPTION 'redeem_invitation no tiene la forma esperada; falta aplicar la 061';
