@@ -3,18 +3,21 @@
 //
 // Keeps a free compliance check done on the Salud Digna website, links it
 // to a contact and to a company of Posibles clientes, and rings the bell.
-// Sends no message and adds no tag, so it starts no automation.
+// Adds no tag, so it starts no automation. Keeps the permissions given, and
+// the Workcare journey sends the result only if the team switched it on.
 //
 // The check is saved first: if a link or the notice fails, it is logged
 // and the check stays. Repeating a code answers 200 without a second row.
 // ============================================================
 
+import { after } from 'next/server';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { isUniqueViolation } from '@/lib/contacts/dedupe';
 import { newCompany, noticeFor, patchForCompany, readDiagnostic, type LinkedCompany } from '@/lib/operaciones/diagnosticos';
 import { PROSPECT_BRAND } from '@/lib/operaciones/prospectos-marca';
+import { recordPermission, runWorkcare } from '@/lib/workcare/motor';
 
 export async function POST(request: Request) {
   try {
@@ -83,6 +86,14 @@ export async function POST(request: Request) {
       });
     }
 
+    // Before migration 086 this only logs: the check keeps both dates anyway.
+    await attempt('permissions', async () => {
+      const who = { contactId, email: d.email, phone: d.phone };
+      const detail = `Diagnóstico del sitio, política ${d.policy_version}`;
+      await recordPermission(supabase, accountId, who, ['informe'], true, 'sitio', { at: d.consent_at, detail });
+      if (d.marketing_at) await recordPermission(supabase, accountId, who, ['informacion'], true, 'sitio', { at: d.marketing_at, detail });
+    });
+
     await attempt('notice', async () => {
       const { data: team, error: teamError } = await supabase.from('profiles').select('user_id').eq('account_id', accountId);
       if (teamError) throw teamError;
@@ -93,6 +104,7 @@ export async function POST(request: Request) {
       if (noticeError) throw noticeError;
     });
 
+    after(() => runWorkcare());
     return ok({ code: d.code, created: true }, 201);
   } catch (err) {
     console.error('[api/v1/diagnostics]', err);

@@ -50,6 +50,7 @@ import { parseInternationalPhone } from "@/lib/whatsapp/phone-utils";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { CompanyDiagnostic } from "./diagnostico-empresa";
+import { OptOutNotice } from "@/components/workcare/aviso-baja";
 import { ErrorNote, fieldClass, memberName, useMembers, type Member } from "./shared";
 
 const PAGE = 1000;
@@ -242,6 +243,7 @@ function ProspectDialog({
           <DialogTitle>{initial ? T.editOne : T.newOne}</DialogTitle>
           <DialogDescription>{T.dialogHint}</DialogDescription>
         </DialogHeader>
+        {COMPANY && open && initial && <OptOutNotice prospectId={initial.id} email={initial.email} phones={[initial.whatsapp, initial.phone]} />}
         {COMPANY && open && initial && <CompanyDiagnostic prospectId={initial.id} />}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="pr-name" label="Nombre" value={form.name} onChange={(v) => set("name", v)} className="sm:col-span-2" />

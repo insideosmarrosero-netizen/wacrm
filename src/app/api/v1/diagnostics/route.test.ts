@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = Record<string, unknown>;
-const h = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, failing: new Set<string>(), contact: vi.fn() }));
+const h = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, failing: new Set<string>(), contact: vi.fn(), run: vi.fn() }));
 
 /** The few query-builder calls these routes make, over arrays. */
 function from(name: string) {
@@ -34,6 +34,8 @@ function from(name: string) {
   return q;
 }
 
+vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), after: (job: () => unknown) => job() }));
+vi.mock('@/lib/workcare/motor', async (original) => ({ ...(await original<typeof import('@/lib/workcare/motor')>()), runWorkcare: h.run }));
 vi.mock('@/lib/auth/api-context', () => ({ requireApiKey: vi.fn(async () => ({ supabase: { from }, accountId: 'a1' })) }));
 vi.mock('@/lib/operaciones/prospectos-marca', async (original) => {
   const m = await original<typeof import('@/lib/operaciones/prospectos-marca')>();
@@ -57,6 +59,7 @@ const get = (c: string) => GET(new Request('https://x.test'), { params: Promise.
 beforeEach(() => {
   h.failing.clear();
   h.tables = { profiles: [{ user_id: 'u1', account_id: 'a1' }, { user_id: 'u2', account_id: 'a1' }, { user_id: 'u9', account_id: 'other' }] };
+  h.run.mockReset();
   h.contact.mockReset().mockResolvedValue({ id: 'c1', created: true });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -67,6 +70,18 @@ describe('/api/v1/diagnostics', () => {
     expect(h.tables.prospects).toHaveLength(1);
     expect(h.tables.company_diagnostics[0]).toMatchObject({ account_id: 'a1', contact_id: 'c1', prospect_id: 'prospects-1' });
     expect(h.tables.notifications.map((n) => n.user_id)).toEqual(['u1', 'u2']);
+  });
+  it('keeps the permissions given, each with its own date, and then moves the journey', async () => {
+    await post({ marketing_at: '2026-12-31T15:01:00Z' });
+    expect(h.tables.workcare_permissions).toMatchObject([
+      { contact_id: 'c1', email: 'ana@example.com', phone: '593999999999', kind: 'informe', granted: true, source: 'sitio', created_at: '2026-12-31T15:00:00.000Z' },
+      { kind: 'informacion', granted: true, created_at: '2026-12-31T15:01:00.000Z' },
+    ]);
+    expect(h.run).toHaveBeenCalledTimes(1);
+  });
+  it('takes no commercial permission from the report alone', async () => {
+    await post();
+    expect(h.tables.workcare_permissions.map((p) => p.kind)).toEqual(['informe']);
   });
   it('uses the listed company with that RUC, without overwriting it', async () => {
     h.tables.prospects = [{ id: 'p7', account_id: 'a1', ruc: sent.ruc, name: 'Nombre oficial', workers: 80, status: 'nuevo', contact_person: 'Otra', email: null, whatsapp: null }];
@@ -82,7 +97,7 @@ describe('/api/v1/diagnostics', () => {
   });
   it('stays saved when the contact, the company or the notice fail', async () => {
     h.contact.mockRejectedValue(new Error('down'));
-    h.failing = new Set(['prospects', 'notifications']);
+    h.failing = new Set(['prospects', 'notifications', 'workcare_permissions']);
     expect((await post()).status).toBe(201);
     expect(h.tables.company_diagnostics).toHaveLength(1);
   });

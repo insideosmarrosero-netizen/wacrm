@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
@@ -7,6 +7,10 @@ import {
   type AudienceConfig,
 } from './broadcast-audience';
 import type { Contact } from '@/types';
+
+// Only Salud Digna leaves out whoever opted out on its own.
+const brand = vi.hoisted(() => ({ company: false }));
+vi.mock('@/lib/operaciones/prospectos-marca', () => ({ PROSPECT_BRAND: brand }));
 
 const MAX_ROWS = 1000;
 const MAX_IN_CLAUSE_CHARS = 8000;
@@ -378,5 +382,22 @@ describe('countAudience', () => {
       }),
     ).toBeNull();
     expect(await countAudience(db, { type: 'csv' })).toBeNull();
+  });
+});
+
+describe('opt-outs in Salud Digna', () => {
+  afterEach(() => {
+    brand.company = false;
+  });
+  it.each<AudienceConfig>([{ type: 'all' }, { type: 'tags', tagIds: ['t'] }])('are left out without picking the tag: $type', async (audience) => {
+    brand.company = true;
+    const all = contacts(3);
+    const { db } = cappedPostgrest({
+      contacts: all,
+      tags: [{ id: 'out', name: 'No contactar' }, { id: 't', name: 'Empresa' }],
+      contact_tags: [...tagRows(all, 't', 't'), ...tagRows(all.slice(0, 1), 'out', 'o')],
+    });
+    expect((await resolveAudienceContacts(db, audience, noCsv)).map((c) => c.id)).toEqual([all[1].id, all[2].id]);
+    expect(await countAudience(db, audience)).toBe(2);
   });
 });

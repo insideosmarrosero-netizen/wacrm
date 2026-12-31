@@ -32,6 +32,7 @@ const pageTitles: Record<string, string> = {
   "/correo": "email",
   "/tareas": "tasks",
   "/prospectos": OPS_ENABLED ? "prospects" : "potentialClients",
+  "/workcare": "workcare",
   "/cartera": "portfolio",
   "/clientes": "clients",
   "/oportunidades": "opportunities",
