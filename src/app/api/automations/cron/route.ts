@@ -14,6 +14,8 @@ import { runDueMetaAdsSchedules } from '@/lib/operaciones/meta-ads-server'
 import { META_ADS } from '@/lib/operaciones/meta-ads-config'
 import { runDueSocialPosts } from '@/lib/operaciones/social-posts-server'
 import { runDueAstraEmails } from '@/lib/demos/astra-mail'
+import { PROSPECT_BRAND } from '@/lib/operaciones/prospectos-marca'
+import { runWorkcare } from '@/lib/workcare/motor'
 
 /**
  * Drain due `automation_pending_executions` rows and fire time_based
@@ -44,6 +46,9 @@ export async function GET(request: Request) {
 
   // EBIA: ASTRA PACS stage e-mails (reminder, after demo, first contact, implementation).
   if (OPS_ENABLED) after(() => runDueAstraEmails())
+
+  // Salud Digna: Workcare journey. Sends nothing unless switched on.
+  if (PROSPECT_BRAND.company) after(() => runWorkcare(tickAt, { tick: true }))
 
   // Close out wait_for_reply runs whose 24h reply window lapsed. The
   // webhook already refuses to resume them; this just settles their

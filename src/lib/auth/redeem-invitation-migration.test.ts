@@ -42,8 +42,21 @@ function latestFunctionBody(functionName: string): string {
   return latest.sql.slice(bodyStart + 2, bodyEnd);
 }
 
+// Later migrations may patch the live function instead of redefining it
+// (see 084): collect those DO $patch$ blocks, comments stripped.
+function laterPatches(functionName: string): string {
+  const header = new RegExp(`create\\s+or\\s+replace\\s+function\\s+public\\.${functionName}\\s*\\(`, "i");
+  const latest = migrations.findLastIndex(({ sql }) => header.test(sql));
+  return migrations
+    .slice(latest + 1)
+    .flatMap(({ sql }) => sql.match(/DO \$patch\$[\s\S]*?\$patch\$;/g) ?? [])
+    .filter((block) => block.includes(`pg_get_functiondef('public.${functionName}(`) && block.includes("EXECUTE v_new"))
+    .join("\n")
+    .replace(/--.*$/gm, "");
+}
+
 describe("redeem_invitation migration", () => {
-  const body = latestFunctionBody("redeem_invitation");
+  const body = latestFunctionBody("redeem_invitation") + laterPatches("redeem_invitation");
 
   it("finds the account-scoped tables it is meant to guard", () => {
     const tables = accountScopedTables();

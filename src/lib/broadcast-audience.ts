@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { fetchAllInChunks, fetchAllPages } from '@/lib/supabase/paged-query';
 import type { Contact } from '@/types';
+import { PROSPECT_BRAND } from '@/lib/operaciones/prospectos-marca';
+import { NO_CONTACT_TAG } from '@/lib/workcare/modelo';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
@@ -97,10 +99,15 @@ async function fetchExcludedIds(
   db: SupabaseClient,
   audience: AudienceConfig,
 ): Promise<Set<string>> {
-  if (!audience.excludeTagIds || audience.excludeTagIds.length === 0) {
-    return new Set();
+  const tagIds = [...(audience.excludeTagIds ?? [])];
+  // Salud Digna: whoever opted out never gets a broadcast, picked or not.
+  if (PROSPECT_BRAND.company) {
+    const { data, error } = await db.from('tags').select('id').eq('name', NO_CONTACT_TAG);
+    if (error) throw new Error(`Failed to fetch opt-outs: ${error.message}`);
+    for (const t of data ?? []) tagIds.push(t.id as string);
   }
-  return fetchTaggedContactIds(db, audience.excludeTagIds);
+  if (tagIds.length === 0) return new Set();
+  return fetchTaggedContactIds(db, tagIds);
 }
 
 function hasCustomFieldFilter(
