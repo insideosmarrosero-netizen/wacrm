@@ -1,15 +1,17 @@
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { isOwnImagePath } from './meta-ads-plan'
 import type { GraphFailure } from './meta-ads-graph'
-import { FORMATS, SOCIAL_BUCKET, isVideoPath, scheduleProblem, type Post, type PostInput } from './social-posts'
+import { SOCIAL_BUCKET, isVideoPath, missingFile, postFiles, scheduleProblem, type Post, type PostInput } from './social-posts'
 import {
   NO_INSTAGRAM,
   containerStatus,
   createContainer,
   finishFacebook,
   prepareFacebook,
+  preparePagePhotos,
   publishContainer,
   publishPagePhoto,
+  publishPagePhotos,
   socialTarget,
   type SocialTarget,
 } from './social-publish'
@@ -55,9 +57,7 @@ export async function savePost(req: {
   if (req.schedule) {
     const problem = scheduleProblem(req.post, new Date())
     if (problem) return { ok: false, status: 400, error: problem }
-    if (!req.post.media_path) {
-      return { ok: false, status: 400, error: FORMATS[req.post.format].video ? 'Elige el video del reel.' : 'Falta la imagen.' }
-    }
+    if (!postFiles(req.post).length) return { ok: false, status: 400, error: missingFile(req.post.format) }
     const connected = await socialTarget()
     if (!connected.ok) return connected
     if (req.post.to_instagram && !connected.target.instagram) return { ok: false, status: 409, error: NO_INSTAGRAM }
@@ -170,11 +170,11 @@ async function advance(row: Row): Promise<boolean> {
     return true
   }
   const giveUp = Date.now() - started > GIVE_UP_MS
-  if (!isOwnImagePath(row.media_path, row.account_id)) {
+  const paths = postFiles(row)
+  if (!paths.length || !paths.every((p) => isOwnImagePath(p, row.account_id))) {
     await failBoth('falta el archivo. Vuelve a elegirlo.')
     return true
   }
-  const path = row.media_path
 
   const connected = await socialTarget()
   if (!connected.ok) {
@@ -183,11 +183,12 @@ async function advance(row: Row): Promise<boolean> {
     return true
   }
   const { target } = connected
-  const mediaUrl = supabaseAdmin().storage.from(SOCIAL_BUCKET).getPublicUrl(path).data.publicUrl
+  const bucket = supabaseAdmin().storage.from(SOCIAL_BUCKET)
+  const mediaUrls = paths.map((p) => bucket.getPublicUrl(p).data.publicUrl)
 
   // Facebook first: it never has to wait for a later tick.
-  const fbDone = !wantsFb || !!row.fb_error || (await facebook(row, target, mediaUrl, path, giveUp, save))
-  const igDone = !wantsIg || !!row.ig_error || (await instagram(row, target, mediaUrl, giveUp, save))
+  const fbDone = !wantsFb || !!row.fb_error || (await facebook(row, target, mediaUrls, paths[0], giveUp, save))
+  const igDone = !wantsIg || !!row.ig_error || (await instagram(row, target, mediaUrls, giveUp, save))
   if (!fbDone || !igDone) return false
   await save({ status: row.ig_error || row.fb_error ? 'error' : 'published' })
   return true
@@ -198,7 +199,7 @@ type Save = (patch: Partial<Row>) => Promise<void>
 /** Safe to repeat later: Meta was busy or did not answer. */
 const isTransient = (f: GraphFailure) => f.uncertain === true || f.status === 429
 
-async function instagram(row: Row, t: SocialTarget, mediaUrl: string, giveUp: boolean, save: Save): Promise<boolean> {
+async function instagram(row: Row, t: SocialTarget, mediaUrls: string[], giveUp: boolean, save: Save): Promise<boolean> {
   const fail = async (error: string, container = row.ig_container_id) => {
     await save({ ig_error: error, ig_container_id: container })
     return true
@@ -207,7 +208,7 @@ async function instagram(row: Row, t: SocialTarget, mediaUrl: string, giveUp: bo
   if (!t.instagram) return fail(NO_INSTAGRAM)
 
   if (!row.ig_container_id) {
-    const c = await createContainer(t, t.instagram, { format: row.format, caption: row.caption, mediaUrl })
+    const c = await createContainer(t, t.instagram, { format: row.format, caption: row.caption, mediaUrls })
     if (!c.ok) return later(c)
     await save({ ig_container_id: c.id })
   }
@@ -233,7 +234,7 @@ async function instagram(row: Row, t: SocialTarget, mediaUrl: string, giveUp: bo
   return giveUp ? fail('tardó demasiado en procesar el archivo.', null) : false
 }
 
-async function facebook(row: Row, t: SocialTarget, mediaUrl: string, path: string, giveUp: boolean, save: Save): Promise<boolean> {
+async function facebook(row: Row, t: SocialTarget, mediaUrls: string[], path: string, giveUp: boolean, save: Save): Promise<boolean> {
   const unsure = 'no confirmó si salió. Revisa la página antes de reintentar.'
   const fail = async (error: string) => {
     await save({ fb_error: error })
@@ -242,17 +243,23 @@ async function facebook(row: Row, t: SocialTarget, mediaUrl: string, path: strin
   // Cut off while publishing: Facebook cannot be asked, so a person decides.
   if (row.fb_attempted) return fail(unsure)
 
-  let prepared: string | null = null
-  if (row.format !== 'post') {
-    const p = await prepareFacebook(t, row.format, mediaUrl, async () => {
+  // Uploads what the format needs, and leaves ready the one call that makes it public.
+  let publish = () => publishPagePhoto(t, row.caption, mediaUrls[0])
+  if (row.format === 'carousel') {
+    const p = await preparePagePhotos(t, mediaUrls)
+    if (!p.ok) return isTransient(p) && !giveUp ? false : fail(p.error)
+    publish = () => publishPagePhotos(t, row.caption, p.ids)
+  } else if (row.format !== 'post') {
+    const { format } = row
+    const p = await prepareFacebook(t, format, mediaUrls[0], async () => {
       const { data } = await supabaseAdmin().storage.from(SOCIAL_BUCKET).download(path)
       return data && isVideoPath(path) ? new Uint8Array(await data.arrayBuffer()) : null
     })
     if (!p.ok) return isTransient(p) && !giveUp ? false : fail(p.error)
-    prepared = p.id
+    publish = () => finishFacebook(t, format, p.id, row.caption)
   }
   await save({ fb_attempted: true })
-  const r = prepared && row.format !== 'post' ? await finishFacebook(t, row.format, prepared, row.caption) : await publishPagePhoto(t, row.caption, mediaUrl)
+  const r = await publish()
   if (r.ok) {
     await save({ fb_post_id: r.id })
     return true

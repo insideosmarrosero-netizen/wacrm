@@ -59,6 +59,7 @@ const input: PostInput = {
   caption: "Hola",
   headline: "Hola",
   media_path: "account-a1/1-imagen.jpg",
+  media_paths: [],
   custom_media: false,
   publish_at: "2027-01-10T15:00:00.000Z",
 };
@@ -155,6 +156,52 @@ describe("publishing due posts", () => {
     expect(db.posts[0]).toMatchObject({ status: "published", fb_post_id: "fbstory" });
   });
 
+  describe("carousel", () => {
+    const LINK = "https://sitio.test/diagnostico/?utm_source=redes&utm_campaign=wc-redes";
+    beforeEach(() => {
+      db.posts = [row({ format: "carousel", media_path: null, media_paths: ["account-a1/1.jpg", "account-a1/2.jpg"], caption: `Hola\n${LINK}` })];
+      answers["POST ig1/media"] = [{ id: "s1" }, { id: "s2" }, { id: "box1" }];
+      answers["GET s1"] = answers["GET s2"] = { status_code: "FINISHED" };
+      answers["POST 99999/photos"] = [{ id: "f1" }, { id: "f2" }];
+      answers["POST 99999/feed"] = { id: "fbcarousel" };
+    });
+
+    it("goes out as one post in each place, with the slides in order", async () => {
+      await runDueSocialPosts();
+      expect(db.posts[0]).toMatchObject({ status: "published", ig_media_id: "igpost", fb_post_id: "fbcarousel" });
+      const ig = calls.filter((c) => c.key === "POST ig1/media").map((c) => c.params);
+      expect(ig).toEqual([
+        { image_url: "https://files.test/account-a1/1.jpg", is_carousel_item: "true" },
+        { image_url: "https://files.test/account-a1/2.jpg", is_carousel_item: "true" },
+        { media_type: "CAROUSEL", children: "s1,s2", caption: "Hola\nsitio.test/diagnostico" },
+      ]);
+      expect(calls.filter((c) => c.key === "POST 99999/photos").every((c) => c.params.published === "false")).toBe(true);
+      expect(paramsOf("POST 99999/feed")).toEqual({
+        message: `Hola\n${LINK}`,
+        "attached_media[0]": '{"media_fbid":"f1"}',
+        "attached_media[1]": '{"media_fbid":"f2"}',
+      });
+    });
+
+    it("tries again later when a slide is still being processed", async () => {
+      answers["GET s2"] = { status_code: "IN_PROGRESS" };
+      await runDueSocialPosts();
+      expect(db.posts[0]).toMatchObject({ status: "publishing", ig_container_id: null, fb_post_id: "fbcarousel" });
+      answers["GET s2"] = { status_code: "FINISHED" };
+      answers["POST ig1/media"] = [{ id: "s1" }, { id: "s2" }, { id: "box1" }];
+      await runDueSocialPosts();
+      expect(db.posts[0].status).toBe("published");
+      expect(count("POST 99999/feed")).toBe(1);
+    });
+
+    it("does not publish anything when a slide cannot be uploaded", async () => {
+      answers["POST 99999/photos"] = [{ id: "f1" }, { error: { code: 100 } }];
+      await runDueSocialPosts();
+      expect(count("POST 99999/feed")).toBe(0);
+      expect(db.posts[0]).toMatchObject({ status: "error", ig_media_id: "igpost" });
+    });
+  });
+
   it("waits for a reel that Instagram is still processing, without repeating Facebook", async () => {
     db.posts = [row({ format: "reel", media_path: "account-a1/reel.mp4" })];
     answers["GET box1"] = { status_code: "IN_PROGRESS" };
@@ -247,6 +294,7 @@ describe("saving posts", () => {
 
   it("asks for the file and a future time", async () => {
     expect(await save({ format: "reel", media_path: null })).toMatchObject({ ok: false, error: "Elige el video del reel." });
+    expect(await save({ format: "carousel", media_paths: ["account-a1/1.jpg"] })).toMatchObject({ ok: false, error: expect.stringContaining("al menos 2") });
     expect(await save({ publish_at: "2027-01-10T14:00:00.000Z" })).toMatchObject({ ok: false, status: 400 });
   });
 

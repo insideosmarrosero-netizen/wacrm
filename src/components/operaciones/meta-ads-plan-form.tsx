@@ -13,11 +13,13 @@ import {
   OBJECTIVES,
   RADII,
   SERVICES,
+  VARIANT_MAX,
   addDays,
   describePlan,
   fmtUsd,
   parsePlan,
   planDays,
+  planName,
   sendProblem,
   toCents,
   type City,
@@ -34,13 +36,16 @@ import { cn } from "@/lib/utils";
 import { Field, Section, inputClass } from "./meta-ads-form-parts";
 import { AD_SIZE, drawArtwork, photoToAd, toJpeg } from "./meta-ads-artwork";
 
-type Fields = Omit<PlanInput, "daily_budget_cents" | "image_path" | "custom_image"> & { daily: string };
+type Fields = Omit<PlanInput, "daily_budget_cents" | "total_cap_cents" | "image_path" | "custom_image"> & { daily: string; cap: string };
+
+const dollars = (cents: number) => (cents / 100).toFixed(cents % 100 ? 2 : 0);
 
 function initialFields(plan: Plan | null, today: string): Fields {
   if (plan) {
-    const { objective, service, headline, body, starts_on, ends_on, city, radius_km, age_min, age_max } = plan;
-    const daily = (plan.daily_budget_cents / 100).toFixed(plan.daily_budget_cents % 100 ? 2 : 0);
-    return { objective, service, headline, body, starts_on, ends_on, city, radius_km, age_min, age_max, daily };
+    const { objective, service, variant, headline, body, starts_on, ends_on, city, radius_km, age_min, age_max } = plan;
+    const daily = dollars(plan.daily_budget_cents);
+    const cap = plan.total_cap_cents ? dollars(plan.total_cap_cents) : "";
+    return { objective, service, variant, headline, body, starts_on, ends_on, city, radius_km, age_min, age_max, daily, cap };
   }
   const { headline, body } = SERVICES.laboratorio;
   return {
@@ -48,7 +53,9 @@ function initialFields(plan: Plan | null, today: string): Fields {
     service: "laboratorio",
     headline,
     body,
+    variant: "",
     daily: "5",
+    cap: "",
     starts_on: addDays(today, 1),
     ends_on: addDays(today, 14),
     city: "Cuenca",
@@ -108,12 +115,15 @@ export function PlanForm({
 
   const cents = toCents(f.daily) ?? 0;
   const days = planDays(f.starts_on, f.ends_on);
-  const total = fmtUsd(cents * days);
+  // An amount that cannot be read becomes 0, which the check rejects instead of dropping the limit.
+  const cap = f.cap.trim() ? (toCents(f.cap) ?? 0) : null;
+  const total = fmtUsd(cap ? Math.min(cap, cents * days) : cents * days);
   const draft = (): PlanInput => {
-    const { objective, service, headline, body, starts_on, ends_on, city, radius_km, age_min, age_max } = f;
+    const { objective, service, variant, headline, body, starts_on, ends_on, city, radius_km, age_min, age_max } = f;
     return {
-      ...{ objective, service, headline, body, starts_on, ends_on, city, radius_km, age_min, age_max },
+      ...{ objective, service, variant, headline, body, starts_on, ends_on, city, radius_km, age_min, age_max },
       daily_budget_cents: cents,
+      total_cap_cents: cap,
       image_path: stored,
       custom_image: !!stored,
     };
@@ -155,7 +165,7 @@ export function PlanForm({
       const res = await request(id ? `/${id}` : "", id ? "PUT" : "POST", saved);
       const planId = String(res.id);
       setId(planId);
-      const name = `${SERVICES[saved.service].name} · ${OBJECTIVES[saved.objective].suffix}`;
+      const name = planName(saved);
       if (!send) return onDone(saved, `${name} quedó como borrador.`);
       await request(`/${planId}/enviar`, "POST");
       onDone(saved, `${name} ya está en Meta, en pausa. Actívala en Administrar cuando quieras.`);
@@ -198,9 +208,14 @@ export function PlanForm({
           </Section>
 
           <Section title="Presupuesto y fechas" hint="Tú pones el límite. En dólares.">
-            <Field label="Presupuesto por día (USD)">
-              <input className={inputClass} inputMode="decimal" value={f.daily} onChange={(e) => set("daily", e.target.value)} />
-            </Field>
+            <div className="grid grid-cols-2 items-end gap-3">
+              <Field label="Presupuesto por día (USD)">
+                <input className={inputClass} inputMode="decimal" value={f.daily} onChange={(e) => set("daily", e.target.value)} />
+              </Field>
+              <Field label="Tope total (USD, opcional)">
+                <input className={inputClass} inputMode="decimal" placeholder="Desde 100" value={f.cap} onChange={(e) => set("cap", e.target.value)} />
+              </Field>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Empieza">
                 <input type="date" className={cn(inputClass, "appearance-none")} min={today} value={f.starts_on} onChange={(e) => set("starts_on", e.target.value)} />
@@ -284,6 +299,9 @@ export function PlanForm({
                 ))}
               </select>
             </Field>
+            <Field label="Versión (opcional, para comparar anuncios)">
+              <input className={inputClass} maxLength={VARIANT_MAX} placeholder="A, B…" value={f.variant} onChange={(e) => set("variant", e.target.value)} />
+            </Field>
             <Field label="Titular">
               <input className={inputClass} maxLength={HEADLINE_MAX} value={f.headline} onChange={(e) => set("headline", e.target.value)} />
             </Field>
@@ -337,7 +355,7 @@ export function PlanForm({
             </div>
             {shown ? (
               // eslint-disable-next-line @next/next/no-img-element -- local preview or public storage URL
-              <img src={shown} alt="Imagen elegida para el anuncio" className="aspect-square w-full object-cover" />
+              <img src={shown} alt="Imagen elegida para el anuncio" className="w-full" />
             ) : (
               <canvas ref={canvasRef} width={AD_SIZE} height={AD_SIZE} role="img" aria-label={`Diseño de la marca con el titular: ${f.headline}`} className="aspect-square w-full" />
             )}

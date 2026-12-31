@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ImageIcon, Loader2, Video } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, ImageIcon, Loader2, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { BRAND } from "@/lib/brand";
@@ -10,11 +10,14 @@ import {
   CAPTION_MAX,
   FORMATS,
   HEADLINE_MAX,
+  SLIDES_MAX,
   SOCIAL_BUCKET,
   VIDEO_MAX_BYTES,
   dayLabel,
   localToIso,
+  missingFile,
   parsePost,
+  postFiles,
   postPlaces,
   scheduleProblem,
   toEcuadorLocal,
@@ -27,6 +30,11 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { AD_SIZE, drawArtwork, photoToAd, toJpeg } from "./meta-ads-artwork";
 import { Field, Section, inputClass } from "./meta-ads-form-parts";
+
+/** A carousel image: `path` once it is in storage, `file` until then. */
+type Slide = { key: string; url: string; path?: string; file?: File };
+
+const publicUrl = (path: string) => createClient().storage.from(SOCIAL_BUCKET).getPublicUrl(path).data.publicUrl;
 
 /** Reads the video in the browser and explains why Meta would refuse it. */
 async function videoProblem(file: File): Promise<string | null> {
@@ -84,15 +92,17 @@ export function SocialPostForm({
   /** The photo as chosen, kept so another format can crop it again. */
   const [original, setOriginal] = useState<File | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [slides, setSlides] = useState<Slide[]>(() => (post?.media_paths ?? []).map((path) => ({ key: path, url: publicUrl(path), path })));
   const [busy, setBusy] = useState<"draft" | "schedule" | "file" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const { video, height } = FORMATS[format];
+  const carousel = format === "carousel";
   const fileUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => void (fileUrl && URL.revokeObjectURL(fileUrl)), [fileUrl]);
-  const shown = fileUrl ?? (stored ? createClient().storage.from(SOCIAL_BUCKET).getPublicUrl(stored).data.publicUrl : null);
+  const shown = fileUrl ?? (stored ? publicUrl(stored) : null);
 
   useEffect(() => {
     if (!shown && !video && canvasRef.current) drawArtwork(canvasRef.current, headline.trim(), height).catch(() => undefined);
@@ -109,6 +119,34 @@ export function SocialPostForm({
     setFile(null);
     if (original && !FORMATS[next].video) setFile(await photoToAd(original, FORMATS[next].height).catch(() => null));
     else setOriginal(null);
+  };
+
+  const addSlides = async (chosen: File[]) => {
+    if (!chosen.length) return;
+    setError(null);
+    setBusy("file");
+    try {
+      const made: Slide[] = [];
+      for (const f of chosen) {
+        const jpeg = await photoToAd(f, height);
+        const url = URL.createObjectURL(jpeg);
+        made.push({ key: url, url, file: jpeg });
+      }
+      const all = [...slides, ...made];
+      setSlides(all.slice(0, SLIDES_MAX));
+      if (all.length > SLIDES_MAX) setError(`El carrusel puede tener hasta ${SLIDES_MAX} imágenes. Quedaron las primeras.`);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Moves a slide one place earlier or later. */
+  const moveSlide = (from: number, to: number) => {
+    const next = [...slides];
+    next.splice(to, 0, ...next.splice(from, 1));
+    setSlides(next);
   };
 
   const chooseFile = async (chosen: File | undefined) => {
@@ -138,15 +176,17 @@ export function SocialPostForm({
       to_instagram: instagram,
       to_facebook: facebook,
       caption,
-      headline: video ? "" : headline,
-      media_path: stored,
-      custom_media: !!stored,
+      headline: video || carousel ? "" : headline,
+      media_path: carousel ? null : stored,
+      media_paths: carousel ? slides.flatMap((s) => s.path ?? []) : [],
+      custom_media: !carousel && !!stored,
       publish_at: localToIso(date, time) ?? "",
     };
     // A file chosen but not uploaded yet counts as one, so the artwork headline is not asked for.
-    const checked = parsePost(file && !input.headline ? { ...input, headline: "·" } : input, accountId);
+    const checked = parsePost(file && !carousel && !input.headline ? { ...input, headline: "·" } : input, accountId);
     let problem = checked.ok ? (schedule ? scheduleProblem(checked.post, new Date()) : null) : checked.error;
-    if (!problem && schedule && video && !file && !stored) problem = "Elige el video del reel.";
+    if (!problem && schedule && video && !file && !stored) problem = missingFile(format);
+    if (!problem && schedule && carousel && !postFiles({ format, media_path: null, media_paths: slides.map((s) => s.key) }).length) problem = missingFile(format);
     if (!checked.ok || problem) {
       setError(problem);
       return;
@@ -155,7 +195,16 @@ export function SocialPostForm({
     setBusy(schedule ? "schedule" : "draft");
     try {
       const saved = { ...checked.post, headline: input.headline.trim() };
-      if (file) {
+      if (carousel) {
+        // Kept as each one goes up, so a retry does not upload it again.
+        const done = [...slides];
+        for (const [i, slide] of done.entries()) {
+          if (slide.path || !slide.file) continue;
+          done[i] = { ...slide, path: (await uploadAccountMedia(SOCIAL_BUCKET, slide.file)).path };
+          setSlides([...done]);
+        }
+        saved.media_paths = done.flatMap((s) => s.path ?? []);
+      } else if (file) {
         saved.media_path = (await uploadAccountMedia(SOCIAL_BUCKET, file)).path;
         saved.custom_media = true;
         setStored(saved.media_path);
@@ -204,7 +253,7 @@ export function SocialPostForm({
           </Section>
 
           <Section title="Contenido" hint="Lo que se publica en tu perfil.">
-            <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {(Object.keys(FORMATS) as Format[]).map((f) => (
                 <Toggle key={f} on={format === f} onClick={() => chooseFormat(f)} label={FORMATS[f].label} />
               ))}
@@ -212,20 +261,44 @@ export function SocialPostForm({
             <input
               ref={fileRef}
               type="file"
+              multiple={carousel}
               accept={video ? "video/mp4,video/quicktime" : "image/*"}
               className="hidden"
               aria-label={video ? "Video del reel" : "Imagen de la publicación"}
               onChange={(e) => {
-                chooseFile(e.target.files?.[0]);
+                const files = Array.from(e.target.files ?? []);
+                if (carousel) addSlides(files);
+                else chooseFile(files[0]);
                 e.target.value = "";
               }}
             />
+            {carousel && slides.length > 0 && (
+              <ol className="grid grid-cols-3 gap-2 sm:grid-cols-5" aria-label="Imágenes del carrusel, en orden">
+                {slides.map((s, i) => (
+                  <li key={s.key} className="min-w-0 overflow-hidden rounded-lg border border-border">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- local preview or public storage URL */}
+                    <img src={s.url} alt={`Imagen ${i + 1}`} className="aspect-[4/5] w-full object-cover" />
+                    <div className="grid grid-cols-3">
+                      <SlideButton label={`Mover la imagen ${i + 1} antes`} disabled={busy !== null || i === 0} onClick={() => moveSlide(i, i - 1)}>
+                        <ChevronLeft className="h-4 w-4" />
+                      </SlideButton>
+                      <SlideButton label={`Quitar la imagen ${i + 1}`} disabled={busy !== null} onClick={() => setSlides(slides.filter((x) => x !== s))}>
+                        <X className="h-4 w-4" />
+                      </SlideButton>
+                      <SlideButton label={`Mover la imagen ${i + 1} después`} disabled={busy !== null || i === slides.length - 1} onClick={() => moveSlide(i, i + 1)}>
+                        <ChevronRight className="h-4 w-4" />
+                      </SlideButton>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" className="h-11 flex-1 border-dashed" disabled={busy !== null} onClick={() => fileRef.current?.click()}>
+              <Button variant="outline" className="h-11 flex-1 border-dashed" disabled={busy !== null || (carousel && slides.length >= SLIDES_MAX)} onClick={() => fileRef.current?.click()}>
                 {busy === "file" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
-                {video ? (shown ? "Cambiar video" : "Elegir video") : "Cambiar imagen"}
+                {carousel ? "Agregar imágenes" : video ? (shown ? "Cambiar video" : "Elegir video") : "Cambiar imagen"}
               </Button>
-              {shown && !video && (
+              {shown && !video && !carousel && (
                 <Button
                   variant="outline"
                   className="h-11 flex-1"
@@ -239,7 +312,7 @@ export function SocialPostForm({
                 </Button>
               )}
             </div>
-            {!shown && !video && (
+            {!shown && !video && !carousel && (
               <Field label="Titular de la imagen">
                 <input className={inputClass} maxLength={HEADLINE_MAX} value={headline} onChange={(e) => setHeadline(e.target.value)} />
               </Field>
@@ -284,7 +357,18 @@ export function SocialPostForm({
                 {places && ` · ${places}`}
               </p>
             </div>
-            {video ? (
+            {carousel ? (
+              slides.length ? (
+                <div className="flex snap-x snap-mandatory overflow-x-auto" tabIndex={0} role="group" aria-label="Carrusel">
+                  {slides.map((s, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element -- local preview or public storage URL
+                    <img key={s.key} src={s.url} alt={`Imagen ${i + 1} de ${slides.length}`} className="aspect-[4/5] w-full shrink-0 snap-center object-cover" />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex aspect-[4/5] w-full items-center justify-center bg-muted text-sm text-muted-foreground">Agrega de 2 a 10 imágenes</div>
+              )
+            ) : video ? (
               shown ? (
                 <video src={shown} controls playsInline className="aspect-[9/16] w-full bg-black" />
               ) : (
@@ -334,6 +418,20 @@ export function SocialPostForm({
         </div>
       </div>
     </div>
+  );
+}
+
+function SlideButton({ label, disabled, onClick, children }: { label: string; disabled: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-11 items-center justify-center text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-30"
+    >
+      {children}
+    </button>
   );
 }
 

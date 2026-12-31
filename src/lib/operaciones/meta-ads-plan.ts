@@ -30,15 +30,29 @@ export const SERVICES = {
     headline: "Escucharte es lo justo.",
     body: "Cuéntanos qué necesitas y te ayudamos a agendar tu consulta en Cuenca.",
   },
+  workcare: {
+    name: "Workcare",
+    label: "Workcare: diagnóstico para empresas",
+    headline: "Diagnóstico gratuito para tu empresa",
+    body: "¿Qué tiene al día tu empresa en seguridad y salud, y qué conviene atender primero? Responde unas preguntas y ve tu nivel y tus tres prioridades. Es gratis y orientativo; no reemplaza una auditoría.",
+  },
 } as const;
 
-/** City centres: Meta targets a radius around a point (1 to 80 km). */
+/** City centres: Meta targets a radius around each point (1 to 80 km). */
+const CUENCA = { latitude: -2.9006, longitude: -79.0045 };
+const AZOGUES = { latitude: -2.7397, longitude: -78.8486 };
+const MACHALA = { latitude: -3.2581, longitude: -79.9554 };
+const LOJA = { latitude: -3.9931, longitude: -79.2042 };
+
 export const CITIES = {
-  Cuenca: { latitude: -2.9006, longitude: -79.0045 },
-  Azogues: { latitude: -2.7397, longitude: -78.8486 },
-  Gualaceo: { latitude: -2.8926, longitude: -78.7786 },
-  Paute: { latitude: -2.7783, longitude: -78.7611 },
-} as const;
+  Cuenca: [CUENCA],
+  Azogues: [AZOGUES],
+  Gualaceo: [{ latitude: -2.8926, longitude: -78.7786 }],
+  Paute: [{ latitude: -2.7783, longitude: -78.7611 }],
+  Machala: [MACHALA],
+  Loja: [LOJA],
+  "Cuenca, Azogues, Machala y Loja": [CUENCA, AZOGUES, MACHALA, LOJA],
+};
 
 export const RADII = [17, 25, 40] as const;
 export const AGES_MIN = [18, 25, 35, 45, 55] as const;
@@ -49,6 +63,9 @@ export const HEADLINE_MAX = 80;
 export const BODY_MAX = 500;
 /** Guards against a typo such as 500 for 5.00. */
 export const MAX_DAILY_CENTS = 20_000;
+/** Meta does not accept a lower limit for a whole campaign. */
+export const MIN_CAP_CENTS = 10_000;
+export const VARIANT_MAX = 20;
 
 /** Public bucket (migration 023) with account-scoped writes; ad images are stored there. */
 export const MEDIA_BUCKET = "chat-media";
@@ -68,6 +85,10 @@ export interface PlanInput {
   /** True when image_path is a photo the person chose. */
   custom_image: boolean;
   daily_budget_cents: number;
+  /** Meta stops the campaign once it has spent this much; null = no limit besides the dates. */
+  total_cap_cents: number | null;
+  /** Tells apart versions of the same ad, such as "A" and "B"; usually empty. */
+  variant: string;
   starts_on: string;
   ends_on: string;
   city: City;
@@ -91,7 +112,7 @@ export interface Plan extends PlanInput {
 export const STALE_SEND_MS = 10 * 60_000;
 
 export const PLAN_COLUMNS =
-  "id, name, status, objective, service, headline, body, image_path, custom_image, daily_budget_cents, starts_on, ends_on, city, radius_km, age_min, age_max, meta_campaign_id, error, updated_at";
+  "id, name, status, objective, service, headline, body, image_path, custom_image, daily_budget_cents, total_cap_cents, variant, starts_on, ends_on, city, radius_km, age_min, age_max, meta_campaign_id, error, updated_at";
 
 const DAY_MS = 86_400_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -123,8 +144,8 @@ export function planDays(startsOn: string, endsOn: string): number {
   return Math.max(0, Math.round((day(endsOn) - day(startsOn)) / DAY_MS) + 1);
 }
 
-export function planName(p: Pick<PlanInput, "service" | "objective">): string {
-  return `${SERVICES[p.service].name} · ${OBJECTIVES[p.objective].suffix}`;
+export function planName(p: Pick<PlanInput, "service" | "objective" | "variant">): string {
+  return [SERVICES[p.service].name, OBJECTIVES[p.objective].suffix, p.variant].filter(Boolean).join(" · ");
 }
 
 /** Checks a plan from the form or a request. Drafts are held to the same shape as sent plans. */
@@ -137,6 +158,12 @@ export function parsePlan(raw: unknown, accountId: string): { ok: true; plan: Pl
     return fail("Escribe un presupuesto por día mayor que cero.");
   }
   if (cents > MAX_DAILY_CENTS) return fail(`El presupuesto por día no puede pasar de ${fmtUsd(MAX_DAILY_CENTS)}.`);
+  const cap = r.total_cap_cents ?? null;
+  if (cap !== null && (typeof cap !== "number" || !Number.isInteger(cap) || cap < MIN_CAP_CENTS)) {
+    return fail(`El tope total debe ser de ${fmtUsd(MIN_CAP_CENTS)} o más: Meta no acepta uno menor.`);
+  }
+  const variant = typeof r.variant === "string" ? r.variant.trim() : "";
+  if (variant.length > VARIANT_MAX) return fail(`La versión puede tener hasta ${VARIANT_MAX} caracteres.`);
   if (!isDate(r.starts_on) || !isDate(r.ends_on)) return fail("Indica cuándo empieza y cuándo termina.");
   const days = planDays(r.starts_on, r.ends_on);
   if (!days) return fail("La fecha final debe ser igual o posterior a la inicial.");
@@ -165,6 +192,8 @@ export function parsePlan(raw: unknown, accountId: string): { ok: true; plan: Pl
       image_path,
       custom_image: image_path !== null && r.custom_image === true,
       daily_budget_cents: cents,
+      total_cap_cents: cap,
+      variant,
       starts_on: r.starts_on,
       ends_on: r.ends_on,
       city: r.city,

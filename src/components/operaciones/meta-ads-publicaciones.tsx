@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarCheck, ChevronLeft, ChevronRight, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
@@ -15,6 +15,7 @@ import {
   isPartlyPublished,
   monthGrid,
   monthRange,
+  postFiles,
   postPlaces,
   postProblem,
   postTitle,
@@ -25,6 +26,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { SocialPostForm } from "./meta-ads-post-form";
+import { importCalendar } from "./meta-ads-import";
 import { ErrorNote } from "./shared";
 
 const LABEL: Record<PostStatus, string> = {
@@ -61,6 +63,10 @@ export function SocialPlanner() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<Post | "new" | null>(null);
+
+  /** What a load or a bulk schedule is doing now. */
+  const [working, setWorking] = useState<string | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     if (!accountId) return;
@@ -110,6 +116,51 @@ export function SocialPlanner() {
     if (window.confirm(`¿Quitar "${postTitle(post)}" del calendario?${kept}`)) act(post, "", "DELETE", "No se pudo quitar la publicación.");
   };
 
+  const loadFile = async (file: File | undefined) => {
+    if (!file || !accountId || working) return;
+    setNotice(null);
+    setWorking("Leyendo el archivo…");
+    try {
+      const r = await importCalendar(file, accountId, setWorking);
+      const loaded = [
+        r.posts && `${r.posts} ${r.posts === 1 ? "publicación" : "publicaciones"}`,
+        r.plans && `${r.plans} ${r.plans === 1 ? "campaña, en Planificar" : "campañas, en Planificar"}`,
+      ].filter(Boolean);
+      const skipped = r.skipped ? ` ${r.skipped === 1 ? "Una ya estaba" : `${r.skipped} ya estaban`} en el CRM.` : "";
+      setNotice((loaded.length ? `Quedaron como borrador: ${loaded.join(" y ")}.` : "No había nada nuevo que cargar.") + skipped);
+      if (r.first) goTo(toEcuadorLocal(r.first).slice(0, 7));
+    } catch (e) {
+      toast.error(`${e instanceof Error ? e.message : String(e)} Puedes cargar el archivo otra vez: no se repite lo que ya entró.`);
+    } finally {
+      setWorking(null);
+      load();
+    }
+  };
+
+  const scheduleDrafts = async (drafts: Entry[]) => {
+    const list = drafts.map((e) => `${dayLabel(e.date)}, ${e.time}: ${postTitle(e.post)}`).join("\n");
+    if (!window.confirm(`Estas publicaciones saldrán solas en su fecha:\n\n${list}\n\n¿Programarlas?`)) return;
+    setNotice(null);
+    let done = 0;
+    for (const { post } of drafts) {
+      setWorking(`Programando ${done + 1} de ${drafts.length}…`);
+      const res = await fetch(`/api/meta-ads/publicaciones/${post.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...post, programar: true }),
+      }).catch(() => null);
+      if (!res?.ok) {
+        const body = await res?.json().catch(() => null);
+        toast.error(`${postTitle(post)}: ${body?.error || "no se pudo programar."}`);
+        break;
+      }
+      done++;
+    }
+    setWorking(null);
+    if (done) setNotice(`${done} ${done === 1 ? "publicación programada" : "publicaciones programadas"}.`);
+    load();
+  };
+
   const goTo = (next: string) => {
     setMonth(next);
     setDay(null);
@@ -142,6 +193,7 @@ export function SocialPlanner() {
 
   const next = entries.find((e) => e.post.status === "scheduled" && Date.parse(e.post.publish_at) > readAt.getTime());
   const late = entries.some((e) => isLate(e.post, readAt));
+  const ready = entries.filter((e) => e.post.status === "draft" && postFiles(e.post).length > 0 && Date.parse(e.post.publish_at) > readAt.getTime());
   const shown = day ? entries.filter((e) => e.date === day) : entries;
 
   return (
@@ -163,17 +215,45 @@ export function SocialPlanner() {
           </p>
         </div>
         {canManage && (
-          <Button
-            className="h-11 px-4"
-            onClick={() => {
-              setNotice(null);
-              setEditing("new");
-            }}
-          >
-            <Plus className="h-4 w-4" /> Nueva publicación
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <input
+              ref={importRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              aria-label="Archivo del calendario"
+              onChange={(e) => {
+                loadFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <Button variant="outline" className="h-11 px-4" disabled={working !== null} onClick={() => importRef.current?.click()}>
+              <Upload className="h-4 w-4" /> Cargar calendario
+            </Button>
+            {ready.length > 1 && (
+              <Button variant="outline" className="h-11 px-4" disabled={working !== null} onClick={() => scheduleDrafts(ready)}>
+                <CalendarCheck className="h-4 w-4" /> Programar {ready.length} borradores
+              </Button>
+            )}
+            <Button
+              className="h-11 px-4"
+              disabled={working !== null}
+              onClick={() => {
+                setNotice(null);
+                setEditing("new");
+              }}
+            >
+              <Plus className="h-4 w-4" /> Nueva publicación
+            </Button>
+          </div>
         )}
       </div>
+
+      {working && (
+        <div role="status" className="rounded-xl bg-muted p-3 text-sm font-medium text-foreground">
+          {working}
+        </div>
+      )}
 
       {notice && (
         <div role="status" className="rounded-xl bg-primary-soft p-3 text-sm font-medium text-foreground">

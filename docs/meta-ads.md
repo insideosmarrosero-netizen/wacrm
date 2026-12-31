@@ -15,7 +15,8 @@ La relación está en `src/lib/operaciones/meta-ads-config.ts`.
 ## Poner en marcha Salud Digna
 
 1. **Base de datos.** Aplica solo `070_meta_ads_programaciones.sql`,
-   `081_meta_ads_plans.sql` y `082_social_posts.sql`. No apliques `071`, `072`,
+   `081_meta_ads_plans.sql`, `082_social_posts.sql` y
+   `087_carruseles_y_workcare.sql`, esta última antes de publicar el CRM que la usa. No apliques `071`, `072`,
    `073`, `079` ni `083`: su
    `redeem_invitation` consulta tablas que solo existen en EBIA y rompería las
    invitaciones de Salud Digna.
@@ -44,7 +45,11 @@ La relación está en `src/lib/operaciones/meta-ads-config.ts`.
 - Si un paso falla, el CRM quita de Meta la campaña sin terminar, muestra el
   motivo y deja reintentar. Una campaña enviada no se edita desde el CRM.
 - Los presupuestos van en dólares: si la cuenta usa otra moneda, no se envía.
-- El público es un radio desde el centro de la ciudad, con las edades como
+- **Tope total** es opcional y lo hace cumplir Meta (`spend_cap`): al llegar, la
+  campaña se detiene. Meta no acepta menos de 100 USD.
+- Los anuncios de Workcare con el objetivo "Visitar el sitio web" llevan al
+  diagnóstico gratuito, con la campaña `wc-anuncios` en el enlace.
+- El público es un radio desde el centro de la ciudad (o de varias), con las edades como
   límite (sin Público Advantage+). Los anuncios salen en Facebook e Instagram.
 
 ## Cómo sale una publicación
@@ -53,6 +58,13 @@ La relación está en `src/lib/operaciones/meta-ads-config.ts`.
   `META_ADS_PAGE_ID`. El Instagram se lee de la página.
 - El reloj toma las vencidas de `social_posts` y las publica. Los reels pueden
   tardar unos minutos más, mientras Instagram procesa el video.
+- **Cargar calendario** recibe un archivo `.json` con publicaciones y campañas ya
+  preparadas, imágenes incluidas (`src/lib/operaciones/social-import.ts`). Todo
+  entra como borrador. **Programar borradores** programa los del mes.
+- Un carrusel lleva de 2 a 10 imágenes. En Facebook sale como una publicación
+  con varias fotos.
+- En Instagram los enlaces del texto no se pueden tocar: el CRM les quita
+  `https://` y las etiquetas `utm_`. En Facebook salen completos.
 - Si falla en un solo lugar, **Publicar ahora** repite solo ese. Si Facebook no
   confirma, el CRM no repite por su cuenta: hay que revisar la página.
 - Si el CRM estuvo caído más de dos horas, la publicación no sale tarde: queda

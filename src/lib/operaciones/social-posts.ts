@@ -12,6 +12,7 @@ export const SOCIAL_BUCKET = "social-media";
 /** Image height for a 1080 px width: 4:5 in the feed, 9:16 on full screen. */
 export const FORMATS = {
   post: { label: "Publicación", height: 1350, video: false },
+  carousel: { label: "Carrusel", height: 1350, video: false },
   story: { label: "Historia", height: 1920, video: false },
   reel: { label: "Reel", height: 1920, video: true },
 } as const;
@@ -21,6 +22,9 @@ export type Format = keyof typeof FORMATS;
 export const CAPTION_MAX = 2200;
 const HASHTAGS_MAX = 30;
 export const HEADLINE_MAX = 80;
+/** Instagram takes 2 to 10 images per carousel. */
+export const SLIDES_MIN = 2;
+export const SLIDES_MAX = 10;
 export const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 
 export interface PostInput {
@@ -33,6 +37,8 @@ export interface PostInput {
   headline: string;
   /** Object path in SOCIAL_BUCKET; null = brand artwork, drawn when it is scheduled. */
   media_path: string | null;
+  /** Carousel slides in order, in SOCIAL_BUCKET; empty for every other format. */
+  media_paths: string[];
   custom_media: boolean;
   /** ISO instant. */
   publish_at: string;
@@ -50,7 +56,7 @@ export interface Post extends PostInput {
 }
 
 export const POST_COLUMNS =
-  "id, status, format, to_instagram, to_facebook, caption, headline, media_path, custom_media, publish_at, ig_media_id, ig_error, fb_post_id, fb_error";
+  "id, status, format, to_instagram, to_facebook, caption, headline, media_path, media_paths, custom_media, publish_at, ig_media_id, ig_error, fb_post_id, fb_error";
 
 /** "2027-01-15T15:00:00Z" → "2027-01-15T10:00" in Ecuador (UTC-5, no DST). */
 export function toEcuadorLocal(iso: string): string {
@@ -69,22 +75,39 @@ export function parsePost(raw: unknown, accountId: string): { ok: true; post: Po
   if (format !== "story" && !caption) return fail("Escribe el texto.");
   if (caption.length > CAPTION_MAX) return fail(`El texto puede tener hasta ${CAPTION_MAX.toLocaleString("es-EC")} caracteres.`);
   if ((caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).length > HASHTAGS_MAX) return fail(`Instagram acepta hasta ${HASHTAGS_MAX} etiquetas (#).`);
-  const media_path = r.media_path ?? null;
+  const carousel = format === "carousel";
+  const slides = carousel ? (r.media_paths ?? []) : [];
+  if (!Array.isArray(slides) || !slides.every((p): p is string => isOwnImagePath(p, accountId) && !isVideoPath(p))) {
+    return fail("Una de las imágenes no es válida. Vuelve a elegirla.");
+  }
+  if (slides.length > SLIDES_MAX) return fail(`El carrusel puede tener hasta ${SLIDES_MAX} imágenes.`);
+  const media_path = carousel ? null : (r.media_path ?? null);
   if (media_path !== null && !isOwnImagePath(media_path, accountId)) return fail("El archivo no es válido. Vuelve a elegirlo.");
   const custom_media = media_path !== null && r.custom_media === true;
   if (media_path !== null && isVideoPath(media_path) !== FORMATS[format].video) return fail("El archivo no corresponde al formato. Vuelve a elegirlo.");
-  const headline = typeof r.headline === "string" ? r.headline.trim() : "";
+  const headline = !carousel && typeof r.headline === "string" ? r.headline.trim() : "";
   if (headline.length > HEADLINE_MAX) return fail(`El titular puede tener hasta ${HEADLINE_MAX} caracteres.`);
-  if (!FORMATS[format].video && !custom_media && !headline) return fail("Escribe el titular de la imagen.");
+  if (!FORMATS[format].video && !carousel && !custom_media && !headline) return fail("Escribe el titular de la imagen.");
   if (typeof r.publish_at !== "string" || !Number.isFinite(Date.parse(r.publish_at))) return fail("Indica el día y la hora.");
   return {
     ok: true,
-    post: { format, to_instagram, to_facebook, caption, headline, media_path, custom_media, publish_at: new Date(r.publish_at).toISOString() },
+    post: { format, to_instagram, to_facebook, caption, headline, media_path, media_paths: slides, custom_media, publish_at: new Date(r.publish_at).toISOString() },
   };
 }
 
 export function isVideoPath(path: string): boolean {
   return /\.(mp4|mov)$/i.test(path);
+}
+
+/** The files Meta has to read, in order; empty when something is missing. */
+export function postFiles(p: Pick<PostInput, "format" | "media_path" | "media_paths">): string[] {
+  if (p.format === "carousel") return p.media_paths.length >= SLIDES_MIN ? p.media_paths : [];
+  return p.media_path ? [p.media_path] : [];
+}
+
+export function missingFile(format: Format): string {
+  if (format === "carousel") return `El carrusel necesita al menos ${SLIDES_MIN} imágenes.`;
+  return FORMATS[format].video ? "Elige el video del reel." : "Falta la imagen.";
 }
 
 /** Rules that only matter when it is scheduled, not for a draft. */

@@ -6,6 +6,7 @@ import {
   monthGrid,
   monthRange,
   parsePost,
+  postFiles,
   postProblem,
   postTitle,
   scheduleProblem,
@@ -21,6 +22,7 @@ const post: PostInput = {
   caption: "Saber a tiempo es lo justo.\nSube tu orden.",
   headline: "Saber a tiempo es lo justo.",
   media_path: null,
+  media_paths: [],
   custom_media: false,
   publish_at: "2027-01-15T15:00:00.000Z",
 };
@@ -54,6 +56,17 @@ describe("post validation", () => {
     expect(story.ok && story.post.caption).toBe("");
     expect(errorOf({ format: "reel", headline: "" })).toBeNull();
     expect(errorOf({ headline: "", media_path: "account-a1/x.jpg", custom_media: true })).toBeNull();
+  });
+
+  it("takes the slides of a carousel in order, only from the account", () => {
+    const slides = ["account-a1/2.jpg", "account-a1/1.jpg"];
+    const r = parsePost({ ...post, format: "carousel", media_paths: slides, media_path: "account-a1/x.jpg" }, "a1");
+    expect(r.ok && r.post).toMatchObject({ media_path: null, media_paths: slides, headline: "" });
+    expect(r.ok && postFiles(r.post)).toEqual(slides);
+    expect(errorOf({ format: "carousel", media_paths: ["account-b2/x.jpg"] })).toMatch(/no es válida/);
+    expect(errorOf({ format: "carousel", media_paths: ["account-a1/x.mp4"] })).toMatch(/no es válida/);
+    expect(errorOf({ format: "carousel", media_paths: Array(11).fill("account-a1/x.jpg") })).toMatch(/hasta 10/);
+    expect(postFiles({ format: "carousel", media_path: null, media_paths: slides.slice(1) })).toEqual([]);
   });
 
   it("schedules only in the future", () => {
