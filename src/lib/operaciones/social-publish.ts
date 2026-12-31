@@ -49,19 +49,22 @@ export function instagramCaption(caption: string): string {
   return caption.replace(/https?:\/\/(\S+?)\/?\?utm_\S+/g, "$1")
 }
 
+/** Meta's "AI info" label, declared when the container or the reel is created. A carousel takes it only on the group. */
+const aiLabel = (ai: boolean): Record<string, string> => (ai ? { is_ai_generated: "true" } : {})
+
 /** Step 1 on Instagram: Meta downloads the file. Nothing is visible yet. */
-export async function createContainer(t: SocialTarget, ig: string, post: { format: Format; caption: string; mediaUrls: string[] }): Promise<Created> {
-  if (post.format === "carousel") return createCarousel(t, ig, instagramCaption(post.caption), post.mediaUrls)
+export async function createContainer(t: SocialTarget, ig: string, post: { format: Format; caption: string; mediaUrls: string[]; ai: boolean }): Promise<Created> {
+  if (post.format === "carousel") return createCarousel(t, ig, instagramCaption(post.caption), post.mediaUrls, post.ai)
   const [mediaUrl] = post.mediaUrls
   const media: Record<string, string> =
     post.format === "reel"
       ? { media_type: "REELS", video_url: mediaUrl, share_to_feed: "true" }
       : { image_url: mediaUrl, ...(post.format === "story" ? { media_type: "STORIES" } : {}) }
-  return idOf(await graph(t.token, `${ig}/media`, { ...media, ...(post.caption ? { caption: instagramCaption(post.caption) } : {}) }, "POST", "page"))
+  return idOf(await graph(t.token, `${ig}/media`, { ...media, ...aiLabel(post.ai), ...(post.caption ? { caption: instagramCaption(post.caption) } : {}) }, "POST", "page"))
 }
 
 /** One container per slide, then the one that groups them. Cut short, it starts over with new ones: none is visible. */
-async function createCarousel(t: SocialTarget, ig: string, caption: string, mediaUrls: string[]): Promise<Created> {
+async function createCarousel(t: SocialTarget, ig: string, caption: string, mediaUrls: string[], ai: boolean): Promise<Created> {
   const children: string[] = []
   for (const url of mediaUrls) {
     const c = idOf(await graph(t.token, `${ig}/media`, { image_url: url, is_carousel_item: "true" }, "POST", "page"))
@@ -74,7 +77,7 @@ async function createCarousel(t: SocialTarget, ig: string, caption: string, medi
     if (s.status === "ERROR" || s.status === "EXPIRED") return { ok: false, status: 502, error: "no pudo procesar una de las imágenes del carrusel." }
     if (s.status !== "FINISHED") return { ok: false, status: 504, error: "tardó demasiado en procesar las imágenes.", uncertain: true }
   }
-  return idOf(await graph(t.token, `${ig}/media`, { media_type: "CAROUSEL", children: children.join(","), ...(caption ? { caption } : {}) }, "POST", "page"))
+  return idOf(await graph(t.token, `${ig}/media`, { media_type: "CAROUSEL", children: children.join(","), ...aiLabel(ai), ...(caption ? { caption } : {}) }, "POST", "page"))
 }
 
 export type ContainerStatus = "IN_PROGRESS" | "FINISHED" | "PUBLISHED" | "ERROR" | "EXPIRED"
@@ -92,6 +95,16 @@ export async function publishContainer(t: SocialTarget, ig: string, container: s
 /** Facebook photo in the Page's feed: public as soon as Meta answers. */
 export async function publishPagePhoto(t: SocialTarget, caption: string, mediaUrl: string): Promise<Created> {
   return idOf(await graph(t.token, `${t.page}/photos`, { url: mediaUrl, caption, published: "true" }, "POST", "page"), "post_id")
+}
+
+/** Photos take the label only by editing the post once it is out, from this version of the API on. */
+const LABEL_VERSION = "v27.0"
+
+export async function labelPagePost(t: SocialTarget, postId: string): Promise<{ ok: true } | GraphFailure> {
+  const newer = parseFloat(graphVersion().slice(1)) > parseFloat(LABEL_VERSION.slice(1))
+  const r = await graph(t.token, postId, aiLabel(true), "POST", "page", newer ? graphVersion() : LABEL_VERSION)
+  if (!r.ok) return r
+  return r.body.success === true ? { ok: true } : { ok: false, status: 502, error: "Facebook no confirmó la etiqueta." }
 }
 
 /** Uploads the slides of a carousel. Nothing is visible yet. */
@@ -139,11 +152,11 @@ export async function prepareFacebook(t: SocialTarget, format: "story" | "reel",
 }
 
 /** Makes a prepared story or reel public. */
-export async function finishFacebook(t: SocialTarget, format: "story" | "reel", id: string, caption: string): Promise<Created> {
+export async function finishFacebook(t: SocialTarget, format: "story" | "reel", id: string, caption: string, ai: boolean): Promise<Created> {
   const r =
     format === "story"
       ? await graph(t.token, `${t.page}/photo_stories`, { photo_id: id }, "POST", "page")
-      : await graph(t.token, `${t.page}/video_reels`, { video_id: id, upload_phase: "finish", video_state: "PUBLISHED", description: caption }, "POST", "page")
+      : await graph(t.token, `${t.page}/video_reels`, { video_id: id, upload_phase: "finish", video_state: "PUBLISHED", description: caption, ...aiLabel(ai) }, "POST", "page")
   if (!r.ok) return r
   if (r.body.success !== true && !r.body.post_id) return { ok: false, status: 502, error: "Facebook no confirmó la publicación.", uncertain: true }
   return { ok: true, id: typeof r.body.post_id === "string" ? r.body.post_id : id }

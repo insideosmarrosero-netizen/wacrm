@@ -40,6 +40,8 @@ export interface PostInput {
   /** Carousel slides in order, in SOCIAL_BUCKET; empty for every other format. */
   media_paths: string[];
   custom_media: boolean;
+  /** Realistic images or video made with AI: Meta shows its label, and stops recommending them without it. */
+  ai_generated: boolean;
   /** ISO instant. */
   publish_at: string;
 }
@@ -56,7 +58,7 @@ export interface Post extends PostInput {
 }
 
 export const POST_COLUMNS =
-  "id, status, format, to_instagram, to_facebook, caption, headline, media_path, media_paths, custom_media, publish_at, ig_media_id, ig_error, fb_post_id, fb_error";
+  "id, status, format, to_instagram, to_facebook, caption, headline, media_path, media_paths, custom_media, ai_generated, publish_at, ig_media_id, ig_error, fb_post_id, fb_error";
 
 /** "2027-01-15T15:00:00Z" → "2027-01-15T10:00" in Ecuador (UTC-5, no DST). */
 export function toEcuadorLocal(iso: string): string {
@@ -91,7 +93,7 @@ export function parsePost(raw: unknown, accountId: string): { ok: true; post: Po
   if (typeof r.publish_at !== "string" || !Number.isFinite(Date.parse(r.publish_at))) return fail("Indica el día y la hora.");
   return {
     ok: true,
-    post: { format, to_instagram, to_facebook, caption, headline, media_path, media_paths: slides, custom_media, publish_at: new Date(r.publish_at).toISOString() },
+    post: { format, to_instagram, to_facebook, caption, headline, media_path, media_paths: slides, custom_media, ai_generated: r.ai_generated === true, publish_at: new Date(r.publish_at).toISOString() },
   };
 }
 

@@ -24,6 +24,7 @@ const post: PostInput = {
   media_path: null,
   media_paths: [],
   custom_media: false,
+  ai_generated: false,
   publish_at: "2027-01-15T15:00:00.000Z",
 };
 const errorOf = (patch: Record<string, unknown>) => {

@@ -63,6 +63,10 @@ La relación está en `src/lib/operaciones/meta-ads-config.ts`.
   entra como borrador. **Programar borradores** programa los del mes.
 - Un carrusel lleva de 2 a 10 imágenes. En Facebook sale como una publicación
   con varias fotos.
+- **Hecho con IA** declara a Meta que la pieza lleva personas o escenas realistas
+  creadas con IA (`is_ai_generated`). En las fotos de Facebook se agrega justo
+  después de publicar y necesita la versión 27 de la API, que ese paso usa siempre.
+  Las historias de Facebook no lo admiten.
 - En Instagram los enlaces del texto no se pueden tocar: el CRM les quita
   `https://` y las etiquetas `utm_`. En Facebook salen completos.
 - Si falla en un solo lugar, **Publicar ahora** repite solo ese. Si Facebook no

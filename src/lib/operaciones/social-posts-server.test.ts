@@ -61,6 +61,7 @@ const input: PostInput = {
   media_path: "account-a1/1-imagen.jpg",
   media_paths: [],
   custom_media: false,
+  ai_generated: false,
   publish_at: "2027-01-10T15:00:00.000Z",
 };
 const row = (patch: Row = {}): Row => ({
@@ -75,11 +76,12 @@ const row = (patch: Row = {}): Row => ({
   fb_attempted: false,
   fb_post_id: null,
   fb_error: null,
+  fb_ai_labeled: false,
   ...input,
   ...patch,
 });
 
-let calls: { key: string; params: Record<string, string>; token: string }[];
+let calls: { key: string; url: string; params: Record<string, string>; token: string }[];
 /** Answers by "METHOD path"; a list is used up one by one, its last item repeating. */
 let answers: Record<string, unknown>;
 const HAPPY: Record<string, unknown> = {
@@ -113,6 +115,7 @@ beforeEach(() => {
     const key = `${init.method} ${path}`;
     calls.push({
       key,
+      url,
       params: Object.fromEntries(init.body instanceof URLSearchParams ? init.body : u.searchParams),
       token: (init.headers as Record<string, string>).Authorization,
     });
@@ -199,6 +202,46 @@ describe("publishing due posts", () => {
       await runDueSocialPosts();
       expect(count("POST 99999/feed")).toBe(0);
       expect(db.posts[0]).toMatchObject({ status: "error", ig_media_id: "igpost" });
+    });
+  });
+
+  describe("AI label", () => {
+    it("is declared to Instagram and added to the Facebook post once it is out", async () => {
+      db.posts = [row({ ai_generated: true })];
+      answers["POST fbpost"] = { success: true };
+      await runDueSocialPosts();
+      expect(db.posts[0]).toMatchObject({ status: "published", fb_ai_labeled: true });
+      expect(paramsOf("POST ig1/media")).toMatchObject({ is_ai_generated: "true" });
+      expect(paramsOf("POST 99999/photos")).not.toHaveProperty("is_ai_generated");
+      expect(calls.find((c) => c.key === "POST fbpost")).toMatchObject({ url: expect.stringContaining("/v27.0/"), params: { is_ai_generated: "true" } });
+    });
+
+    it("goes on the group of a carousel, never on its slides", async () => {
+      db.posts = [row({ format: "carousel", ai_generated: true, to_facebook: false, media_path: null, media_paths: ["account-a1/1.jpg", "account-a1/2.jpg"] })];
+      answers["POST ig1/media"] = [{ id: "s1" }, { id: "s2" }, { id: "box1" }];
+      answers["GET s1"] = answers["GET s2"] = { status_code: "FINISHED" };
+      await runDueSocialPosts();
+      expect(calls.filter((c) => c.key === "POST ig1/media").map((c) => c.params.is_ai_generated)).toEqual([undefined, undefined, "true"]);
+    });
+
+    it("goes with a reel when it is published", async () => {
+      db.posts = [row({ format: "reel", ai_generated: true, media_path: "account-a1/reel.mp4" })];
+      await runDueSocialPosts();
+      expect(db.posts[0].status).toBe("published");
+      expect(calls.filter((c) => c.key === "POST 99999/video_reels").map((c) => c.params.is_ai_generated)).toEqual([undefined, "true"]);
+    });
+
+    it("can be retried without publishing again", async () => {
+      db.posts = [row({ ai_generated: true })];
+      answers["POST fbpost"] = { error: { code: 100 } };
+      await runDueSocialPosts();
+      expect(db.posts[0]).toMatchObject({ status: "error", fb_post_id: "fbpost", fb_error: expect.stringContaining("sin la etiqueta de IA") });
+      answers["POST fbpost"] = { success: true };
+      await retryPost("a1", "p1");
+      await runDueSocialPosts();
+      expect(db.posts[0]).toMatchObject({ status: "published", fb_ai_labeled: true, fb_error: null });
+      expect(count("POST 99999/photos")).toBe(1);
+      expect(count("POST ig1/media_publish")).toBe(1);
     });
   });
 

@@ -82,6 +82,7 @@ export function SocialPostForm({
   const [instagram, setInstagram] = useState(post?.to_instagram ?? true);
   const [facebook, setFacebook] = useState(post?.to_facebook ?? true);
   const [caption, setCaption] = useState(post?.caption ?? `${suggested.headline}\n${suggested.body}`);
+  const [ai, setAi] = useState(post?.ai_generated ?? false);
   const [headline, setHeadline] = useState<string>(post?.headline ?? suggested.headline);
   const [date, setDate] = useState(start.slice(0, 10));
   const [time, setTime] = useState(start.slice(11));
@@ -180,6 +181,7 @@ export function SocialPostForm({
       media_path: carousel ? null : stored,
       media_paths: carousel ? slides.flatMap((s) => s.path ?? []) : [],
       custom_media: !carousel && !!stored,
+      ai_generated: ai,
       publish_at: localToIso(date, time) ?? "",
     };
     // A file chosen but not uploaded yet counts as one, so the artwork headline is not asked for.
@@ -317,6 +319,16 @@ export function SocialPostForm({
                 <input className={inputClass} maxLength={HEADLINE_MAX} value={headline} onChange={(e) => setHeadline(e.target.value)} />
               </Field>
             )}
+            <label className="flex min-h-11 items-start gap-3 rounded-lg bg-muted px-3.5 py-3">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-primary" checked={ai} onChange={(e) => setAi(e.target.checked)} />
+              <span className="min-w-0">
+                <span className="block text-[15px] font-semibold text-foreground">Hecho con IA</span>
+                <span className="block text-sm text-muted-foreground">
+                  Márcalo si lleva personas o escenas realistas creadas con IA. Meta muestra su etiqueta; sin ella, Instagram deja de recomendar la publicación.
+                  {format === "story" && facebook && " En las historias de Facebook hay que ponerla a mano."}
+                </span>
+              </span>
+            </label>
             {format !== "story" && (
               <div>
                 <Field label="Texto">

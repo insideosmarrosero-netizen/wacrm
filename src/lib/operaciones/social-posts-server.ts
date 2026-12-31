@@ -7,6 +7,7 @@ import {
   containerStatus,
   createContainer,
   finishFacebook,
+  labelPagePost,
   prepareFacebook,
   preparePagePhotos,
   publishContainer,
@@ -28,6 +29,7 @@ type Row = Post & {
   started_at: string | null
   ig_container_id: string | null
   fb_attempted: boolean
+  fb_ai_labeled: boolean
 }
 
 /** Keeps trying this long when Meta is busy or still processing a video. */
@@ -161,7 +163,7 @@ async function advance(row: Row): Promise<boolean> {
     if (error) throw new Error(`status update: ${error.message}`)
   }
   const wantsIg = row.to_instagram && !row.ig_media_id
-  const wantsFb = row.to_facebook && !row.fb_post_id
+  const wantsFb = row.to_facebook && (!row.fb_post_id || needsLabel(row))
   const failBoth = (error: string) => save({ status: 'error', ...(wantsIg ? { ig_error: error } : {}), ...(wantsFb ? { fb_error: error } : {}) })
 
   const started = Date.parse(row.started_at ?? now())
@@ -194,6 +196,9 @@ async function advance(row: Row): Promise<boolean> {
   return true
 }
 
+/** A photo post that is out on Facebook still has to get its AI label; a reel takes it when it is created. */
+const needsLabel = (row: Row) => row.ai_generated && !row.fb_ai_labeled && (row.format === 'post' || row.format === 'carousel')
+
 type Save = (patch: Partial<Row>) => Promise<void>
 
 /** Safe to repeat later: Meta was busy or did not answer. */
@@ -208,7 +213,7 @@ async function instagram(row: Row, t: SocialTarget, mediaUrls: string[], giveUp:
   if (!t.instagram) return fail(NO_INSTAGRAM)
 
   if (!row.ig_container_id) {
-    const c = await createContainer(t, t.instagram, { format: row.format, caption: row.caption, mediaUrls })
+    const c = await createContainer(t, t.instagram, { format: row.format, caption: row.caption, mediaUrls, ai: row.ai_generated })
     if (!c.ok) return later(c)
     await save({ ig_container_id: c.id })
   }
@@ -240,6 +245,15 @@ async function facebook(row: Row, t: SocialTarget, mediaUrls: string[], path: st
     await save({ fb_error: error })
     return true
   }
+  // Unlike publishing, labelling twice does no harm, so it is simply tried again.
+  const label = async (postId: string) => {
+    if (!needsLabel(row)) return true
+    const l = await labelPagePost(t, postId)
+    if (!l.ok) return isTransient(l) && !giveUp ? false : fail(`salió sin la etiqueta de IA. ${l.error}`)
+    await save({ fb_ai_labeled: true })
+    return true
+  }
+  if (row.fb_post_id) return label(row.fb_post_id)
   // Cut off while publishing: Facebook cannot be asked, so a person decides.
   if (row.fb_attempted) return fail(unsure)
 
@@ -256,13 +270,13 @@ async function facebook(row: Row, t: SocialTarget, mediaUrls: string[], path: st
       return data && isVideoPath(path) ? new Uint8Array(await data.arrayBuffer()) : null
     })
     if (!p.ok) return isTransient(p) && !giveUp ? false : fail(p.error)
-    publish = () => finishFacebook(t, format, p.id, row.caption)
+    publish = () => finishFacebook(t, format, p.id, row.caption, row.ai_generated)
   }
   await save({ fb_attempted: true })
   const r = await publish()
   if (r.ok) {
     await save({ fb_post_id: r.id })
-    return true
+    return label(r.id)
   }
   if (r.uncertain) return fail(unsure)
   if (r.status === 429 && !giveUp) {
