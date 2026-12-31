@@ -56,6 +56,8 @@ const input: PlanInput = {
   image_path: "account-a1/1-anuncio.jpg",
   custom_image: false,
   daily_budget_cents: 550,
+  total_cap_cents: null,
+  variant: "",
   starts_on: "2027-01-18",
   ends_on: "2027-01-31",
   city: "Cuenca",
@@ -116,6 +118,7 @@ describe("sending a plan to Meta", () => {
   it("creates the campaign paused and keeps Meta's ids", async () => {
     expect(await sendPlan(req)).toEqual({ ok: true, name: "Laboratorio · Mensajes" });
     expect(sent("campaigns")).toMatchObject({ status: "PAUSED", objective: "OUTCOME_ENGAGEMENT", special_ad_categories: "[]" });
+    expect(sent("campaigns")).not.toHaveProperty("spend_cap");
     const adset = sent("adsets");
     expect(adset).toMatchObject({
       campaign_id: "c1",
@@ -136,6 +139,15 @@ describe("sending a plan to Meta", () => {
     expect(JSON.parse(sent("adcreatives").object_story_spec).link_data).toMatchObject({ image_hash: "h1", name: input.headline, message: input.body });
     expect(db.plans[0]).toMatchObject({ status: "sent", meta_campaign_id: "c1", meta_adset_id: "s1", meta_creative_id: "cr1", meta_ad_id: "ad1", error: null });
     expect(db.log).toHaveLength(1);
+  });
+
+  it("caps the total spend and sends Workcare ads to its assessment, in every city", async () => {
+    const link = "https://saluddignaecuador.com/empresas/diagnostico/?utm_source=meta&utm_medium=anuncio&utm_campaign=wc-anuncios";
+    db.plans = [row({ objective: "web", service: "workcare", variant: "A", total_cap_cents: 15_000, city: "Cuenca, Azogues, Machala y Loja" })];
+    expect(await sendPlan(req)).toMatchObject({ ok: true });
+    expect(sent("campaigns")).toMatchObject({ name: "Workcare · Visitas · A", spend_cap: "15000", status: "PAUSED" });
+    expect(JSON.parse(sent("adsets").targeting).geo_locations.custom_locations).toHaveLength(4);
+    expect(JSON.parse(sent("adcreatives").object_story_spec).link_data).toMatchObject({ link, call_to_action: { type: "LEARN_MORE", value: { link } } });
   });
 
   it("does not create two campaigns when it is sent twice", async () => {

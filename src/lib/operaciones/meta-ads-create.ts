@@ -18,6 +18,8 @@ import { graph, graphConfig, type GraphFailure } from "./meta-ads-graph"
  */
 
 const WEBSITE = "https://saluddignaecuador.com"
+/** Workcare ads land on its free assessment; the labels show there and in the CRM where the company came from. */
+const WORKCARE_LINK = `${WEBSITE}/empresas/diagnostico/?utm_source=meta&utm_medium=anuncio&utm_campaign=wc-anuncios`
 const WHATSAPP_LINK = "https://api.whatsapp.com/send"
 
 const GOALS: Record<Objective, { objective: string; optimization: string; destination?: string }> = {
@@ -58,6 +60,7 @@ export function campaignParams(plan: PlanInput): Record<string, string> {
     status: "PAUSED",
     special_ad_categories: "[]",
     is_adset_budget_sharing_enabled: "false",
+    ...(plan.total_cap_cents ? { spend_cap: String(plan.total_cap_cents) } : {}),
   }
 }
 
@@ -75,7 +78,7 @@ export function adSetParams(plan: PlanInput, campaignId: string, page: string, t
     ...(plan.objective === "web" ? {} : { promoted_object: JSON.stringify({ page_id: page }) }),
     targeting: JSON.stringify({
       geo_locations: {
-        custom_locations: [{ ...CITIES[plan.city], radius: plan.radius_km, distance_unit: "kilometer" }],
+        custom_locations: CITIES[plan.city].map((c) => ({ ...c, radius: plan.radius_km, distance_unit: "kilometer" })),
       },
       age_min: plan.age_min,
       age_max: plan.age_max,
@@ -91,7 +94,7 @@ export function adSetParams(plan: PlanInput, campaignId: string, page: string, t
 
 export function creativeParams(plan: PlanInput, imageHash: string, page: string, instagram?: string): Record<string, string> {
   const whatsapp = plan.objective === "whatsapp"
-  const link = whatsapp ? WHATSAPP_LINK : WEBSITE
+  const link = whatsapp ? WHATSAPP_LINK : plan.service === "workcare" ? WORKCARE_LINK : WEBSITE
   return {
     name: planName(plan),
     object_story_spec: JSON.stringify({

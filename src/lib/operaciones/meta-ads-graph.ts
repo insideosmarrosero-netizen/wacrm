@@ -68,8 +68,8 @@ export async function graph(
   params: Record<string, string>,
   method: "GET" | "POST" | "DELETE" = "GET",
   use: GraphUse = "ads",
+  version = graphVersion(),
 ): Promise<{ ok: true; body: GraphBody } | GraphFailure> {
-  const version = graphVersion()
   const qs = new URLSearchParams(params)
   const base = `https://graph.facebook.com/${version}/${path}`
   try {
