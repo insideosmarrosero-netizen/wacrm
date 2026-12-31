@@ -213,6 +213,13 @@ Read or update one contact. Scopes: `contacts:read` / `contacts:write`.
 pass `tags` (an array of tag names) to replace the contact's tags. A
 contact in another account returns `404`.
 
+
+### `POST /api/v1/diagnostics` · `GET /api/v1/diagnostics/{code}`
+
+Only in the Salud Digna CRM. Keep a free Workcare check done on the
+website, and read it back (without contact data) to show its result
+again. Scope: `contacts:write`. Fields: `src/lib/operaciones/diagnosticos.ts`.
+
 ### `GET /api/v1/conversations`
 
 List conversations, newest first. Scope: `conversations:read`.
