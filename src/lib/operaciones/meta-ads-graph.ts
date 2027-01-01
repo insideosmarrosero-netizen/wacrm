@@ -37,11 +37,12 @@ export function graphConfig(): { token: string; account: string } | GraphFailure
 }
 
 /** What the token was being used for, to name the permissions it lacks. */
-export type GraphUse = "ads" | "page"
+export type GraphUse = "ads" | "page" | "cover"
 
 const MISSING_PERMISSION: Record<GraphUse, string> = {
   ads: "El token no tiene permiso sobre esta cuenta publicitaria (ads_read y ads_management).",
   page: "El token no tiene permiso para publicar en la página o en su Instagram (pages_manage_posts, pages_read_engagement, instagram_basic e instagram_content_publish).",
+  cover: "Al token le faltan los permisos para la portada (pages_manage_engagement y pages_read_user_content).",
 }
 
 function explain(httpStatus: number, code: number | undefined, detail?: string, use: GraphUse = "ads"): { error: string; status: number } {
@@ -65,18 +66,20 @@ export function graphVersion(): string {
 export async function graph(
   token: string,
   path: string,
-  params: Record<string, string>,
+  /** FormData only for POST, when a file travels with it. */
+  params: Record<string, string> | FormData,
   method: "GET" | "POST" | "DELETE" = "GET",
   use: GraphUse = "ads",
   version = graphVersion(),
 ): Promise<{ ok: true; body: GraphBody } | GraphFailure> {
-  const qs = new URLSearchParams(params)
+  const form = params instanceof FormData
+  const qs = new URLSearchParams(form ? undefined : params)
   const base = `https://graph.facebook.com/${version}/${path}`
   try {
     const res = await fetch(method === "GET" && qs.size ? `${base}?${qs}` : base, {
       method,
       headers: { Authorization: `Bearer ${token}` },
-      ...(method === "POST" ? { body: qs } : {}),
+      ...(method === "POST" ? { body: form ? params : qs } : {}),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     })

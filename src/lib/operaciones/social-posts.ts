@@ -39,6 +39,8 @@ export interface PostInput {
   media_path: string | null;
   /** Carousel slides in order, in SOCIAL_BUCKET; empty for every other format. */
   media_paths: string[];
+  /** Reels only: JPEG in SOCIAL_BUCKET shown on the profile; the video starts without it. */
+  cover_path: string | null;
   custom_media: boolean;
   /** Realistic images or video made with AI: Meta shows its label, and stops recommending them without it. */
   ai_generated: boolean;
@@ -55,10 +57,12 @@ export interface Post extends PostInput {
   ig_error: string | null;
   fb_post_id: string | null;
   fb_error: string | null;
+  /** The reel is out on Facebook, but with a frame of the video as its cover. */
+  fb_cover_error: string | null;
 }
 
 export const POST_COLUMNS =
-  "id, status, format, to_instagram, to_facebook, caption, headline, media_path, media_paths, custom_media, ai_generated, publish_at, ig_media_id, ig_error, fb_post_id, fb_error";
+  "id, status, format, to_instagram, to_facebook, caption, headline, media_path, media_paths, cover_path, custom_media, ai_generated, publish_at, ig_media_id, ig_error, fb_post_id, fb_error, fb_cover_error";
 
 /** "2027-01-15T15:00:00Z" → "2027-01-15T10:00" in Ecuador (UTC-5, no DST). */
 export function toEcuadorLocal(iso: string): string {
@@ -85,6 +89,8 @@ export function parsePost(raw: unknown, accountId: string): { ok: true; post: Po
   if (slides.length > SLIDES_MAX) return fail(`El carrusel puede tener hasta ${SLIDES_MAX} imágenes.`);
   const media_path = carousel ? null : (r.media_path ?? null);
   if (media_path !== null && !isOwnImagePath(media_path, accountId)) return fail("El archivo no es válido. Vuelve a elegirlo.");
+  const cover_path = FORMATS[format].video ? (r.cover_path ?? null) : null;
+  if (cover_path !== null && (!isOwnImagePath(cover_path, accountId) || !/\.jpe?g$/i.test(cover_path))) return fail("La portada no es válida. Vuelve a elegirla.");
   const custom_media = media_path !== null && r.custom_media === true;
   if (media_path !== null && isVideoPath(media_path) !== FORMATS[format].video) return fail("El archivo no corresponde al formato. Vuelve a elegirlo.");
   const headline = !carousel && typeof r.headline === "string" ? r.headline.trim() : "";
@@ -93,7 +99,7 @@ export function parsePost(raw: unknown, accountId: string): { ok: true; post: Po
   if (typeof r.publish_at !== "string" || !Number.isFinite(Date.parse(r.publish_at))) return fail("Indica el día y la hora.");
   return {
     ok: true,
-    post: { format, to_instagram, to_facebook, caption, headline, media_path, media_paths: slides, custom_media, ai_generated: r.ai_generated === true, publish_at: new Date(r.publish_at).toISOString() },
+    post: { format, to_instagram, to_facebook, caption, headline, media_path, media_paths: slides, cover_path, custom_media, ai_generated: r.ai_generated === true, publish_at: new Date(r.publish_at).toISOString() },
   };
 }
 

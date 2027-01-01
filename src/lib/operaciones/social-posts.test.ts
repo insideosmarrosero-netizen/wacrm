@@ -23,6 +23,7 @@ const post: PostInput = {
   headline: "Saber a tiempo es lo justo.",
   media_path: null,
   media_paths: [],
+  cover_path: null,
   custom_media: false,
   ai_generated: false,
   publish_at: "2027-01-15T15:00:00.000Z",
@@ -68,6 +69,16 @@ describe("post validation", () => {
     expect(errorOf({ format: "carousel", media_paths: ["account-a1/x.mp4"] })).toMatch(/no es válida/);
     expect(errorOf({ format: "carousel", media_paths: Array(11).fill("account-a1/x.jpg") })).toMatch(/hasta 10/);
     expect(postFiles({ format: "carousel", media_path: null, media_paths: slides.slice(1) })).toEqual([]);
+  });
+
+  it("keeps the cover only for reels", () => {
+    const cover_path = "account-a1/c.jpg";
+    const reel = parsePost({ ...post, format: "reel", cover_path }, "a1");
+    expect(reel.ok && reel.post.cover_path).toBe(cover_path);
+    const photo = parsePost({ ...post, cover_path }, "a1");
+    expect(photo.ok && photo.post.cover_path).toBeNull();
+    expect(errorOf({ format: "reel", cover_path: "account-b2/c.jpg" })).toMatch(/portada/);
+    expect(errorOf({ format: "reel", cover_path: "account-a1/c.mp4" })).toMatch(/portada/);
   });
 
   it("schedules only in the future", () => {

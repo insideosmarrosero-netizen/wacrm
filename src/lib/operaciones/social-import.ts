@@ -4,7 +4,8 @@
  * JPEG data URLs. Everything enters as a draft, through the same routes and
  * checks as the forms, so loading a file never publishes nor spends.
  */
-export type ImportItem = { fields: Record<string, unknown>; images: string[] };
+/** A reel brings its cover, never the video: that one is chosen later in the form. */
+export type ImportItem = { fields: Record<string, unknown>; images: string[]; cover: string | null };
 export type ImportFile = { posts: ImportItem[]; plans: ImportItem[] };
 
 const JPEG = "data:image/jpeg;base64,";
@@ -28,13 +29,17 @@ export function parseImport(text: string): { ok: true; file: ImportFile } | { ok
   return { ok: true, file: { posts, plans } };
 }
 
+const isJpeg = (v: unknown): v is string => typeof v === "string" && v.startsWith(JPEG);
+
 function items(raw: unknown): ImportItem[] | null {
   if (!Array.isArray(raw)) return null;
   const out: ImportItem[] = [];
   for (const item of raw) {
-    const { imagenes, ...fields } = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
-    if (!Array.isArray(imagenes) || !imagenes.length || !imagenes.every((i) => typeof i === "string" && i.startsWith(JPEG))) return null;
-    out.push({ fields, images: imagenes as string[] });
+    const { imagenes = [], portada = null, ...fields } = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const reel = fields.format === "reel";
+    if (!Array.isArray(imagenes) || !imagenes.every(isJpeg) || (imagenes.length === 0) !== reel) return null;
+    if (portada !== null && !(reel && isJpeg(portada))) return null;
+    out.push({ fields, images: imagenes, cover: portada });
   }
   return out;
 }

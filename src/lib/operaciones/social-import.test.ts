@@ -9,8 +9,8 @@ describe("calendar file", () => {
     expect(parse({ publicaciones: [{ format: "carousel", caption: "Hola", imagenes: [image, image] }], campanas: [{ service: "workcare", imagenes: [image] }] })).toEqual({
       ok: true,
       file: {
-        posts: [{ fields: { format: "carousel", caption: "Hola" }, images: [image, image] }],
-        plans: [{ fields: { service: "workcare" }, images: [image] }],
+        posts: [{ fields: { format: "carousel", caption: "Hola" }, images: [image, image], cover: null }],
+        plans: [{ fields: { service: "workcare" }, images: [image], cover: null }],
       },
     });
   });
@@ -19,6 +19,12 @@ describe("calendar file", () => {
     "rejects %j",
     (v) => expect(parse(v).ok).toBe(false),
   );
+
+  it("takes a reel with its cover and without the video", () => {
+    expect(parse({ publicaciones: [{ format: "reel", caption: "Hola", portada: image }] })).toMatchObject({ ok: true, file: { posts: [{ images: [], cover: image }] } });
+    expect(parse({ publicaciones: [{ format: "reel", portada: "data:image/png;base64,x" }] }).ok).toBe(false);
+    expect(parse({ publicaciones: [{ format: "post", portada: image, imagenes: [image] }] }).ok).toBe(false);
+  });
 
   it("rejects what is not JSON and files that are too long", () => {
     expect(parseImport("hola").ok).toBe(false);

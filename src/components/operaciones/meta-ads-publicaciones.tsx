@@ -338,6 +338,9 @@ export function SocialPlanner() {
                   </p>
                   <span className={cn("mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-medium", TONE[post.status])}>{LABEL[post.status]}</span>
                   {problem && <p className="mt-1.5 text-sm text-red-700 dark:text-red-400">{problem}</p>}
+                  {post.fb_cover_error && (
+                    <p className="mt-1.5 text-sm text-muted-foreground">En Facebook salió con un cuadro del video como portada. {post.fb_cover_error} Puedes ponerla a mano en Facebook.</p>
+                  )}
                   {canManage && pending && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {!isPartlyPublished(post) && (

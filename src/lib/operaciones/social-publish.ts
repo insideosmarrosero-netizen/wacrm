@@ -53,12 +53,12 @@ export function instagramCaption(caption: string): string {
 const aiLabel = (ai: boolean): Record<string, string> => (ai ? { is_ai_generated: "true" } : {})
 
 /** Step 1 on Instagram: Meta downloads the file. Nothing is visible yet. */
-export async function createContainer(t: SocialTarget, ig: string, post: { format: Format; caption: string; mediaUrls: string[]; ai: boolean }): Promise<Created> {
+export async function createContainer(t: SocialTarget, ig: string, post: { format: Format; caption: string; mediaUrls: string[]; coverUrl: string | null; ai: boolean }): Promise<Created> {
   if (post.format === "carousel") return createCarousel(t, ig, instagramCaption(post.caption), post.mediaUrls, post.ai)
   const [mediaUrl] = post.mediaUrls
   const media: Record<string, string> =
     post.format === "reel"
-      ? { media_type: "REELS", video_url: mediaUrl, share_to_feed: "true" }
+      ? { media_type: "REELS", video_url: mediaUrl, share_to_feed: "true", ...(post.coverUrl ? { cover_url: post.coverUrl } : {}) }
       : { image_url: mediaUrl, ...(post.format === "story" ? { media_type: "STORIES" } : {}) }
   return idOf(await graph(t.token, `${ig}/media`, { ...media, ...aiLabel(post.ai), ...(post.caption ? { caption: instagramCaption(post.caption) } : {}) }, "POST", "page"))
 }
@@ -160,4 +160,14 @@ export async function finishFacebook(t: SocialTarget, format: "story" | "reel", 
   if (!r.ok) return r
   if (r.body.success !== true && !r.body.post_id) return { ok: false, status: 502, error: "Facebook no confirmó la publicación.", uncertain: true }
   return { ok: true, id: typeof r.body.post_id === "string" ? r.body.post_id : id }
+}
+
+/** Cover of a reel already out. Facebook takes it as a file on the video, not when the reel is created. */
+export async function setReelCover(t: SocialTarget, videoId: string, image: Blob): Promise<{ ok: true } | GraphFailure> {
+  const form = new FormData()
+  form.set("is_preferred", "true")
+  form.set("source", image, "portada.jpg")
+  const r = await graph(t.token, `${videoId}/thumbnails`, form, "POST", "cover")
+  if (!r.ok) return r
+  return r.body.success === true ? { ok: true } : { ok: false, status: 502, error: "Facebook no confirmó la portada." }
 }
