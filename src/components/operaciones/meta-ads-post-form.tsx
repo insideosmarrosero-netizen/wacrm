@@ -93,17 +93,25 @@ export function SocialPostForm({
   /** The photo as chosen, kept so another format can crop it again. */
   const [original, setOriginal] = useState<File | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  /** Cover of a reel: in storage, or just chosen. */
+  const [coverPath, setCoverPath] = useState(post?.cover_path ?? null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [slides, setSlides] = useState<Slide[]>(() => (post?.media_paths ?? []).map((path) => ({ key: path, url: publicUrl(path), path })));
   const [busy, setBusy] = useState<"draft" | "schedule" | "file" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
 
   const { video, height } = FORMATS[format];
   const carousel = format === "carousel";
   const fileUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => void (fileUrl && URL.revokeObjectURL(fileUrl)), [fileUrl]);
   const shown = fileUrl ?? (stored ? publicUrl(stored) : null);
+
+  const coverFileUrl = useMemo(() => (coverFile ? URL.createObjectURL(coverFile) : null), [coverFile]);
+  useEffect(() => () => void (coverFileUrl && URL.revokeObjectURL(coverFileUrl)), [coverFileUrl]);
+  const cover = coverFileUrl ?? (coverPath ? publicUrl(coverPath) : null);
 
   useEffect(() => {
     if (!shown && !video && canvasRef.current) drawArtwork(canvasRef.current, headline.trim(), height).catch(() => undefined);
@@ -120,6 +128,19 @@ export function SocialPostForm({
     setFile(null);
     if (original && !FORMATS[next].video) setFile(await photoToAd(original, FORMATS[next].height).catch(() => null));
     else setOriginal(null);
+  };
+
+  const chooseCover = async (chosen: File | undefined) => {
+    if (!chosen) return;
+    setError(null);
+    setBusy("file");
+    try {
+      setCoverFile(await photoToAd(chosen, height));
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(null);
+    }
   };
 
   const addSlides = async (chosen: File[]) => {
@@ -180,6 +201,7 @@ export function SocialPostForm({
       headline: video || carousel ? "" : headline,
       media_path: carousel ? null : stored,
       media_paths: carousel ? slides.flatMap((s) => s.path ?? []) : [],
+      cover_path: video ? coverPath : null,
       custom_media: !carousel && !!stored,
       ai_generated: ai,
       publish_at: localToIso(date, time) ?? "",
@@ -215,6 +237,11 @@ export function SocialPostForm({
         const canvas = document.createElement("canvas");
         await drawArtwork(canvas, saved.headline, height);
         saved.media_path = (await uploadAccountMedia(SOCIAL_BUCKET, await toJpeg(canvas))).path;
+      }
+      if (video && coverFile) {
+        saved.cover_path = (await uploadAccountMedia(SOCIAL_BUCKET, coverFile)).path;
+        setCoverPath(saved.cover_path);
+        setCoverFile(null);
       }
       const res = await fetch(`/api/meta-ads/publicaciones${id ? `/${id}` : ""}`, {
         method: id ? "PUT" : "POST",
@@ -314,6 +341,40 @@ export function SocialPostForm({
                 </Button>
               )}
             </div>
+            {video && (
+              <div className="space-y-2">
+                <input
+                  ref={coverRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  aria-label="Portada del reel"
+                  onChange={(e) => {
+                    chooseCover(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" className="h-11 flex-1 border-dashed" disabled={busy !== null} onClick={() => coverRef.current?.click()}>
+                    <ImageIcon className="h-4 w-4" /> {cover ? "Cambiar portada" : "Elegir portada"}
+                  </Button>
+                  {cover && (
+                    <Button
+                      variant="outline"
+                      className="h-11 flex-1"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        setCoverFile(null);
+                        setCoverPath(null);
+                      }}
+                    >
+                      Quitar portada
+                    </Button>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground">Se ve solo en el perfil. El video empieza sin ella.</p>
+              </div>
+            )}
             {!shown && !video && !carousel && (
               <Field label="Titular de la imagen">
                 <input className={inputClass} maxLength={HEADLINE_MAX} value={headline} onChange={(e) => setHeadline(e.target.value)} />
@@ -399,6 +460,13 @@ export function SocialPostForm({
                 className="w-full"
                 style={{ aspectRatio: `${AD_SIZE} / ${height}` }}
               />
+            )}
+            {video && cover && (
+              <div className="flex items-center gap-3 border-b border-border p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element -- local preview or public storage URL */}
+                <img src={cover} alt="Portada del reel" className="aspect-[3/4] w-24 shrink-0 rounded-md object-cover" />
+                <p className="text-sm text-muted-foreground">Así se ve la portada en la cuadrícula del perfil de Instagram.</p>
+              </div>
             )}
             {format !== "story" && <p className="whitespace-pre-line p-4 text-[15px] text-foreground [overflow-wrap:anywhere]">{caption}</p>}
           </section>

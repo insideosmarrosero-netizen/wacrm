@@ -60,6 +60,7 @@ const input: PostInput = {
   headline: "Hola",
   media_path: "account-a1/1-imagen.jpg",
   media_paths: [],
+  cover_path: null,
   custom_media: false,
   ai_generated: false,
   publish_at: "2027-01-10T15:00:00.000Z",
@@ -77,6 +78,8 @@ const row = (patch: Row = {}): Row => ({
   fb_post_id: null,
   fb_error: null,
   fb_ai_labeled: false,
+  fb_cover_set: false,
+  fb_cover_error: null,
   ...input,
   ...patch,
 });
@@ -255,6 +258,38 @@ describe("publishing due posts", () => {
     await runDueSocialPosts();
     expect(db.posts[0].status).toBe("published");
     expect([count("POST ig1/media"), count("POST 99999/video_reels")]).toEqual([1, 2]);
+  });
+
+  describe("reel cover", () => {
+    beforeEach(() => {
+      db.posts = [row({ format: "reel", media_path: "account-a1/reel.mp4", cover_path: "account-a1/portada.jpg" })];
+    });
+
+    it("goes apart from the video in both places", async () => {
+      answers["POST vid1/thumbnails"] = { success: true };
+      await runDueSocialPosts();
+      expect(paramsOf("POST ig1/media")).toMatchObject({ video_url: "https://files.test/account-a1/reel.mp4", cover_url: "https://files.test/account-a1/portada.jpg" });
+      expect(db.posts[0]).toMatchObject({ status: "published", fb_cover_set: true, fb_cover_error: null });
+      expect(count("POST vid1/thumbnails")).toBe(1);
+    });
+
+    it("is tried again while Facebook processes the reel, without publishing twice", async () => {
+      answers["POST vid1/thumbnails"] = { error: { code: 100 } };
+      await runDueSocialPosts();
+      expect(db.posts[0]).toMatchObject({ status: "publishing", fb_post_id: "vid1", ig_media_id: "igpost" });
+      answers["POST vid1/thumbnails"] = { success: true };
+      await runDueSocialPosts();
+      expect(db.posts[0]).toMatchObject({ status: "published", fb_cover_set: true });
+      expect([count("POST 99999/video_reels"), count("POST ig1/media_publish")]).toEqual([2, 1]);
+    });
+
+    it("never turns a published reel into a failed one", async () => {
+      answers["POST vid1/thumbnails"] = { error: { code: 200 } };
+      await runDueSocialPosts();
+      db.posts[0].started_at = iso(-6 * 60_000);
+      await runDueSocialPosts();
+      expect(db.posts[0]).toMatchObject({ status: "published", fb_error: null, fb_cover_error: expect.stringContaining("pages_manage_engagement") });
+    });
   });
 
   it("recognises a post that went out although the answer was lost", async () => {

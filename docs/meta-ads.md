@@ -15,8 +15,9 @@ La relación está en `src/lib/operaciones/meta-ads-config.ts`.
 ## Poner en marcha Salud Digna
 
 1. **Base de datos.** Aplica solo `070_meta_ads_programaciones.sql`,
-   `081_meta_ads_plans.sql`, `082_social_posts.sql` y
-   `087_carruseles_y_workcare.sql`, esta última antes de publicar el CRM que la usa. No apliques `071`, `072`,
+   `081_meta_ads_plans.sql`, `082_social_posts.sql`,
+   `087_carruseles_y_workcare.sql` y `088_portada_reels.sql`, las dos últimas antes
+   de publicar el CRM que las usa. No apliques `071`, `072`,
    `073`, `079` ni `083`: su
    `redeem_invitation` consulta tablas que solo existen en EBIA y rompería las
    invitaciones de Salud Digna.
@@ -26,7 +27,8 @@ La relación está en `src/lib/operaciones/meta-ads-config.ts`.
    número de WhatsApp. Genera un token sin vencimiento con `ads_read`,
    `ads_management`, `pages_manage_ads`, `pages_read_engagement` y
    `pages_show_list`. Para Publicaciones suma `pages_manage_posts`,
-   `instagram_basic` e `instagram_content_publish`, y conecta a la página una
+   `instagram_basic` e `instagram_content_publish`; para la portada de los reels en
+   Facebook, `pages_manage_engagement` y `pages_read_user_content`; y conecta a la página una
    cuenta profesional de Instagram.
 3. **Servidor.** Agrega `META_ADS_ACCOUNT_ID` (solo el número),
    `META_ADS_ACCESS_TOKEN` y `META_ADS_PAGE_ID` a las variables del CRM y reinícialo. El token no
@@ -59,7 +61,8 @@ La relación está en `src/lib/operaciones/meta-ads-config.ts`.
 - El reloj toma las vencidas de `social_posts` y las publica. Los reels pueden
   tardar unos minutos más, mientras Instagram procesa el video.
 - **Cargar calendario** recibe un archivo `.json` con publicaciones y campañas ya
-  preparadas, imágenes incluidas (`src/lib/operaciones/social-import.ts`). Todo
+  preparadas, imágenes incluidas (`src/lib/operaciones/social-import.ts`). Un reel entra con
+  su texto y su portada; el video se elige después en el formulario. Todo
   entra como borrador. **Programar borradores** programa los del mes.
 - Un carrusel lleva de 2 a 10 imágenes. En Facebook sale como una publicación
   con varias fotos.
@@ -67,6 +70,11 @@ La relación está en `src/lib/operaciones/meta-ads-config.ts`.
   creadas con IA (`is_ai_generated`). En las fotos de Facebook se agrega justo
   después de publicar y necesita la versión 27 de la API, que ese paso usa siempre.
   Las historias de Facebook no lo admiten.
+- La **portada** de un reel va aparte y el video empieza sin ella. Instagram la
+  recibe al crear el reel (`cover_url`). Facebook la recibe después, sobre el
+  video ya publicado (`/thumbnails`); su documentación no menciona los reels. Si
+  no la acepta en cinco minutos, el reel queda publicado con un cuadro del video
+  y el CRM lo avisa.
 - En Instagram los enlaces del texto no se pueden tocar: el CRM les quita
   `https://` y las etiquetas `utm_`. En Facebook salen completos.
 - Si falla en un solo lugar, **Publicar ahora** repite solo ese. Si Facebook no

@@ -13,6 +13,7 @@ import {
   publishContainer,
   publishPagePhoto,
   publishPagePhotos,
+  setReelCover,
   socialTarget,
   type SocialTarget,
 } from './social-publish'
@@ -30,10 +31,13 @@ type Row = Post & {
   ig_container_id: string | null
   fb_attempted: boolean
   fb_ai_labeled: boolean
+  fb_cover_set: boolean
 }
 
 /** Keeps trying this long when Meta is busy or still processing a video. */
 const GIVE_UP_MS = 30 * 60_000
+/** Facebook may refuse a cover while it still processes the reel; after this the reel keeps a frame of its own. */
+const COVER_GIVE_UP_MS = 5 * 60_000
 /** After an outage, a post this late no longer goes out by itself. */
 const TOO_LATE_MS = 2 * 3_600_000
 const PER_TICK = 10
@@ -73,6 +77,7 @@ export async function savePost(req: {
     ig_error: null,
     fb_attempted: false,
     fb_error: null,
+    fb_cover_error: null,
     updated_at: now(),
   }
   if (!req.id) {
@@ -163,7 +168,7 @@ async function advance(row: Row): Promise<boolean> {
     if (error) throw new Error(`status update: ${error.message}`)
   }
   const wantsIg = row.to_instagram && !row.ig_media_id
-  const wantsFb = row.to_facebook && (!row.fb_post_id || needsLabel(row))
+  const wantsFb = row.to_facebook && (!row.fb_post_id || needsLabel(row) || needsCover(row))
   const failBoth = (error: string) => save({ status: 'error', ...(wantsIg ? { ig_error: error } : {}), ...(wantsFb ? { fb_error: error } : {}) })
 
   const started = Date.parse(row.started_at ?? now())
@@ -173,7 +178,7 @@ async function advance(row: Row): Promise<boolean> {
   }
   const giveUp = Date.now() - started > GIVE_UP_MS
   const paths = postFiles(row)
-  if (!paths.length || !paths.every((p) => isOwnImagePath(p, row.account_id))) {
+  if (!paths.length || ![...paths, ...(row.cover_path ? [row.cover_path] : [])].every((p) => isOwnImagePath(p, row.account_id))) {
     await failBoth('falta el archivo. Vuelve a elegirlo.')
     return true
   }
@@ -199,6 +204,9 @@ async function advance(row: Row): Promise<boolean> {
 /** A photo post that is out on Facebook still has to get its AI label; a reel takes it when it is created. */
 const needsLabel = (row: Row) => row.ai_generated && !row.fb_ai_labeled && (row.format === 'post' || row.format === 'carousel')
 
+/** The video id of a reel is what Facebook gives back as its post, so the cover goes on it once it is out. */
+const needsCover = (row: Row) => row.format === 'reel' && !!row.cover_path && !row.fb_cover_set && !row.fb_cover_error
+
 type Save = (patch: Partial<Row>) => Promise<void>
 
 /** Safe to repeat later: Meta was busy or did not answer. */
@@ -213,7 +221,8 @@ async function instagram(row: Row, t: SocialTarget, mediaUrls: string[], giveUp:
   if (!t.instagram) return fail(NO_INSTAGRAM)
 
   if (!row.ig_container_id) {
-    const c = await createContainer(t, t.instagram, { format: row.format, caption: row.caption, mediaUrls, ai: row.ai_generated })
+    const coverUrl = row.cover_path && supabaseAdmin().storage.from(SOCIAL_BUCKET).getPublicUrl(row.cover_path).data.publicUrl
+    const c = await createContainer(t, t.instagram, { format: row.format, caption: row.caption, mediaUrls, coverUrl, ai: row.ai_generated })
     if (!c.ok) return later(c)
     await save({ ig_container_id: c.id })
   }
@@ -253,7 +262,17 @@ async function facebook(row: Row, t: SocialTarget, mediaUrls: string[], path: st
     await save({ fb_ai_labeled: true })
     return true
   }
-  if (row.fb_post_id) return label(row.fb_post_id)
+  // A reel without its cover is still a good reel, so this never counts as a failure of the post.
+  const cover = async (videoId: string) => {
+    if (!needsCover(row)) return true
+    const { data } = await supabaseAdmin().storage.from(SOCIAL_BUCKET).download(row.cover_path!)
+    const c = data ? await setReelCover(t, videoId, data) : { ok: false as const, error: 'No se pudo leer la imagen.' }
+    if (!c.ok && Date.now() - Date.parse(row.started_at ?? now()) < COVER_GIVE_UP_MS) return false
+    await save(c.ok ? { fb_cover_set: true } : { fb_cover_error: c.error })
+    return true
+  }
+  const finish = async (id: string) => (await label(id)) && (await cover(id))
+  if (row.fb_post_id) return finish(row.fb_post_id)
   // Cut off while publishing: Facebook cannot be asked, so a person decides.
   if (row.fb_attempted) return fail(unsure)
 
@@ -276,7 +295,7 @@ async function facebook(row: Row, t: SocialTarget, mediaUrls: string[], path: st
   const r = await publish()
   if (r.ok) {
     await save({ fb_post_id: r.id })
-    return label(r.id)
+    return finish(r.id)
   }
   if (r.uncertain) return fail(unsure)
   if (r.status === 429 && !giveUp) {

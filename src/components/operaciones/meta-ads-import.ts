@@ -51,6 +51,7 @@ export async function importCalendar(file: File, accountId: string, onProgress: 
 }
 
 async function postMedia(p: ImportItem): Promise<Record<string, unknown>> {
+  if (p.fields.format === "reel") return p.cover ? { cover_path: (await upload(SOCIAL_BUCKET, [p.cover]))[0] } : {};
   const carousel = p.fields.format === "carousel";
   const paths = await upload(SOCIAL_BUCKET, carousel ? p.images : p.images.slice(0, 1));
   return carousel ? { media_paths: paths } : { media_path: paths[0], custom_media: true };
