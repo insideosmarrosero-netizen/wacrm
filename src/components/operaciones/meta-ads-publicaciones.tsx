@@ -26,6 +26,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { SocialPostForm } from "./meta-ads-post-form";
+import { SocialFeed } from "./meta-ads-feed";
 import { importCalendar } from "./meta-ads-import";
 import { ErrorNote } from "./shared";
 
@@ -46,7 +47,14 @@ const TONE: Record<PostStatus, string> = {
 };
 
 const LEGEND: PostStatus[] = ["published", "scheduled", "draft"];
+const isEditable = (p: Post) => (p.status === "draft" || p.status === "scheduled" || p.status === "error") && !isPartlyPublished(p);
 const REFRESH_MS = 30_000;
+
+type View = "feed" | "calendar";
+const VIEWS: [View, string][] = [
+  ["feed", "Cuadrícula"],
+  ["calendar", "Calendario"],
+];
 
 type Entry = { post: Post; date: string; time: string };
 
@@ -63,6 +71,7 @@ export function SocialPlanner() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<Post | "new" | null>(null);
+  const [view, setView] = useState<View>("feed");
 
   /** What a load or a bulk schedule is doing now. */
   const [working, setWorking] = useState<string | null>(null);
@@ -159,6 +168,11 @@ export function SocialPlanner() {
     setWorking(null);
     if (done) setNotice(`${done} ${done === 1 ? "publicación programada" : "publicaciones programadas"}.`);
     load();
+  };
+
+  const open = (post: Post) => {
+    setNotice(null);
+    setEditing(post);
   };
 
   const goTo = (next: string) => {
@@ -263,51 +277,83 @@ export function SocialPlanner() {
       {error && <ErrorNote text={error} />}
       {late && <ErrorNote text="Hay publicaciones que ya debían salir. El reloj del CRM no está funcionando: revisa la llamada por minuto del servidor." />}
 
-      <section aria-label="Calendario de publicaciones" className="rounded-xl border border-border bg-card p-3">
-        <div className="grid grid-cols-7 gap-1 pb-1 text-xs text-muted-foreground" aria-hidden="true">
-          {["L", "M", "X", "J", "V", "S", "D"].map((d) => (
-            <span key={d} className="pl-1.5">
-              {d}
-            </span>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 gap-1">
-          {monthGrid(month).map((date, i) => {
-            if (!date) return <span key={`empty-${i}`} />;
-            const items = entries.filter((e) => e.date === date);
-            return (
-              <button
-                key={date}
-                type="button"
-                aria-label={`${dayLabel(date)}, ${items.length} ${items.length === 1 ? "publicación" : "publicaciones"}`}
-                aria-pressed={day === date}
-                onClick={() => setDay(day === date ? null : date)}
-                className={cn(
-                  "flex min-h-14 min-w-0 flex-col gap-1 rounded-lg border-2 bg-muted p-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:min-h-26",
-                  day === date ? "border-primary" : date === today ? "border-[#7ed957]" : "border-transparent",
-                )}
-              >
-                <span className={cn("text-sm text-foreground", date === today && "font-bold")}>{Number(date.slice(8))}</span>
-                {items.map(({ post, time }) => (
-                  <span key={post.id} className={cn("block h-2.5 w-full overflow-hidden rounded lg:h-auto lg:px-1.5 lg:py-0.5", TONE[post.status])}>
-                    <span className="line-clamp-3 text-xs [overflow-wrap:anywhere] max-lg:hidden">
-                      {time} {postTitle(post)}
+      <div className="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label="Vista">
+        {VIEWS.map(([v, label]) => (
+          <Button
+            key={v}
+            variant={view === v ? "default" : "ghost"}
+            className="h-10 px-4"
+            aria-pressed={view === v}
+            onClick={() => {
+              setView(v);
+              setDay(null);
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
+      {view === "feed" ? (
+        posts &&
+        accountId && (
+          <SocialFeed
+            accountId={accountId}
+            month={month}
+            today={today}
+            posts={posts}
+            readAt={readAt}
+            badge={(p) => ({ label: LABEL[p.status], tone: TONE[p.status] })}
+            onOpen={(p) => (canManage && isEditable(p) ? open(p) : setDay(toEcuadorLocal(p.publish_at).slice(0, 10)))}
+          />
+        )
+      ) : (
+        <section aria-label="Calendario de publicaciones" className="rounded-xl border border-border bg-card p-3">
+          <div className="grid grid-cols-7 gap-1 pb-1 text-xs text-muted-foreground" aria-hidden="true">
+            {["L", "M", "X", "J", "V", "S", "D"].map((d) => (
+              <span key={d} className="pl-1.5">
+                {d}
+              </span>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {monthGrid(month).map((date, i) => {
+              if (!date) return <span key={`empty-${i}`} />;
+              const items = entries.filter((e) => e.date === date);
+              return (
+                <button
+                  key={date}
+                  type="button"
+                  aria-label={`${dayLabel(date)}, ${items.length} ${items.length === 1 ? "publicación" : "publicaciones"}`}
+                  aria-pressed={day === date}
+                  onClick={() => setDay(day === date ? null : date)}
+                  className={cn(
+                    "flex min-h-14 min-w-0 flex-col gap-1 rounded-lg border-2 bg-muted p-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:min-h-26",
+                    day === date ? "border-primary" : date === today ? "border-[#7ed957]" : "border-transparent",
+                  )}
+                >
+                  <span className={cn("text-sm text-foreground", date === today && "font-bold")}>{Number(date.slice(8))}</span>
+                  {items.map(({ post, time }) => (
+                    <span key={post.id} className={cn("block h-2.5 w-full overflow-hidden rounded lg:h-auto lg:px-1.5 lg:py-0.5", TONE[post.status])}>
+                      <span className="line-clamp-3 text-xs [overflow-wrap:anywhere] max-lg:hidden">
+                        {time} {postTitle(post)}
+                      </span>
                     </span>
-                  </span>
-                ))}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
-          {LEGEND.map((s) => (
-            <span key={s} className="inline-flex items-center gap-1.5">
-              <span className={cn("h-2.5 w-4.5 rounded", TONE[s])} />
-              {LABEL[s]}
-            </span>
-          ))}
-        </div>
-      </section>
+                  ))}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
+            {LEGEND.map((s) => (
+              <span key={s} className="inline-flex items-center gap-1.5">
+                <span className={cn("h-2.5 w-4.5 rounded", TONE[s])} />
+                {LABEL[s]}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section aria-label="Cronograma" className="rounded-xl border border-border bg-card px-4 pb-2 pt-1">
         <div className="flex min-h-12 items-center justify-between gap-3">
@@ -348,10 +394,7 @@ export function SocialPlanner() {
                           variant="outline"
                           className="h-9"
                           aria-label={`Abrir ${postTitle(post)}`}
-                          onClick={() => {
-                            setNotice(null);
-                            setEditing(post);
-                          }}
+                          onClick={() => open(post)}
                         >
                           Abrir
                         </Button>

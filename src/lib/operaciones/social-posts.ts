@@ -113,6 +113,17 @@ export function postFiles(p: Pick<PostInput, "format" | "media_path" | "media_pa
   return p.media_path ? [p.media_path] : [];
 }
 
+/** The image that stands for the post on the profile; null when there is none yet. */
+export function postThumb(p: Pick<PostInput, "format" | "media_path" | "media_paths" | "cover_path">): string | null {
+  if (FORMATS[p.format].video) return p.cover_path;
+  return (p.format === "carousel" ? p.media_paths[0] : p.media_path) ?? null;
+}
+
+/** What stays on the profile, newest first. Stories disappear after a day. */
+export function feedOrder<T extends Pick<PostInput, "format" | "publish_at">>(posts: T[]): T[] {
+  return posts.filter((p) => p.format !== "story").sort((a, b) => Date.parse(b.publish_at) - Date.parse(a.publish_at));
+}
+
 export function missingFile(format: Format): string {
   if (format === "carousel") return `El carrusel necesita al menos ${SLIDES_MIN} imágenes.`;
   return FORMATS[format].video ? "Elige el video del reel." : "Falta la imagen.";

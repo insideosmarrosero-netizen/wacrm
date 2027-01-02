@@ -60,6 +60,8 @@ La relación está en `src/lib/operaciones/meta-ads-config.ts`.
   `META_ADS_PAGE_ID`. El Instagram se lee de la página.
 - El reloj toma las vencidas de `social_posts` y las publica. Los reels pueden
   tardar unos minutos más, mientras Instagram procesa el video.
+- **Cuadrícula** muestra el mes como quedará en el perfil, con lo que falta en cada
+  pieza, y aparte las campañas pagadas. **Calendario** muestra los días.
 - **Cargar calendario** recibe un archivo `.json` con publicaciones y campañas ya
   preparadas, imágenes incluidas (`src/lib/operaciones/social-import.ts`). Un reel entra con
   su texto y su portada; el video se elige después en el formulario. Todo

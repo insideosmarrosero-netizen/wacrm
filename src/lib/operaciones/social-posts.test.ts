@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dayLabel,
+  feedOrder,
   isLate,
   localToIso,
   monthGrid,
@@ -8,6 +9,7 @@ import {
   parsePost,
   postFiles,
   postProblem,
+  postThumb,
   postTitle,
   scheduleProblem,
   toEcuadorLocal,
@@ -108,6 +110,15 @@ describe("post calendar", () => {
     expect(postTitle({ format: "reel", caption: "", headline: "" })).toBe("Reel");
     const failed = { ...post, ig_media_id: "1", ig_error: null, fb_post_id: null, fb_error: "no aceptó la imagen." } as Post;
     expect(postProblem(failed)).toBe("Ya salió en Instagram. Facebook: no aceptó la imagen.");
+  });
+
+  it("orders the profile newest first, without stories, and picks each image", () => {
+    const at = (format: Post["format"], publish_at: string) => ({ format, publish_at });
+    const list = [at("post", "2027-01-19T15:00:00Z"), at("story", "2027-01-20T15:00:00Z"), at("reel", "2027-01-27T15:00:00Z")];
+    expect(feedOrder(list).map((p) => p.format)).toEqual(["reel", "post"]);
+    const files = { media_path: "m", media_paths: ["a", "b"], cover_path: "c" };
+    expect((["post", "carousel", "reel"] as const).map((format) => postThumb({ ...files, format }))).toEqual(["m", "a", "c"]);
+    expect(postThumb({ format: "carousel", media_path: null, media_paths: [], cover_path: null })).toBeNull();
   });
 
   it("notices when the clock is not running", () => {
